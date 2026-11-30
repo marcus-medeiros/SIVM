@@ -2373,7 +2373,7 @@ IBS_PARAMETROS_EIXO = {
 
 
 def baterias_disponiveis_ibs(dados):
-    """Identifica as baterias que possuem tempo, SOC medido e SOC calculado."""
+    """Identifica as baterias que possuem , SOC medido e SOC calculado."""
     disponiveis = []
     for bateria in ("bat1", "bat2"):
         obrigatorias = [f"t_comum_{bateria}", f"SOC_{bateria}_com", f"SOC_calc_{bateria}_com"]
@@ -2389,25 +2389,25 @@ def preparar_dados_ibs_soc(dados, bateria):
         st.error(f"Não foram encontradas as variáveis obrigatórias da {bateria}: " + ", ".join(faltantes))
         return None
 
-    tempo = get_serie(dados, f"t_comum_{bateria}")
+     = get_serie(dados, f"t_comum_{bateria}")
     series = {rotulo: get_serie(dados, nome.format(bateria=bateria)) for rotulo, nome in IBS_SERIES.items()}
     series = {rotulo: valores for rotulo, valores in series.items() if valores is not None}
-    comprimentos = [len(tempo)] + [len(v) for v in series.values()]
+    comprimentos = [len()] + [len(v) for v in series.values()]
     n = min(comprimentos)
     if n < 10:
         st.warning("Existem menos de 10 amostras válidas para a análise IBS.")
         return None
     if len(set(comprimentos)) > 1:
-        st.warning(f"As variáveis possuem comprimentos diferentes. A análise utilizará as primeiras {n} amostras para manter o alinhamento temporal.")
+        st.warning(f"As variáveis possuem comprimentos diferentes. A análise utilizará as primeiras {n} amostras para manter o alinhamento ral.")
 
-    tempo = tempo[:n]
+     = [:n]
     series = {nome: valores[:n] for nome, valores in series.items()}
     series["SOC medido"] = soc_percentual(series["SOC medido"])
     series["SOC calculado"] = soc_percentual(series["SOC calculado"])
-    return tempo, series
+    return , series
 
 
-def grafico_temporal_soc_ibs(tempo, series, chave):
+def grafico_ral_soc_ibs(, series, chave):
     parametros = {rotulo: info for rotulo, info in IBS_PARAMETROS_EIXO.items()
                   if info[0] in series}
     if not parametros:
@@ -2421,9 +2421,9 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
     parametro = series[nome_param]
     erro = soc - soc_calc  # erro com sinal: SOC medido - SOC calculado
 
-    validos_t = np.isfinite(tempo)
+    validos_t = np.isfinite()
     if validos_t.sum() < 2:
-        st.warning("O vetor de tempo não possui amostras válidas suficientes.")
+        st.warning("O vetor de  não possui amostras válidas suficientes.")
         return
     t = tempo[validos_t]
     soc, soc_calc, parametro, erro = soc[validos_t], soc_calc[validos_t], parametro[validos_t], erro[validos_t]
@@ -2446,7 +2446,7 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
             {"type": "value", "gridIndex": 0, "min": t_min, "max": t_max,
              "axisLabel": {"show": False}, "splitLine": {"show": False}},
             {"type": "value", "gridIndex": 1, "min": t_min, "max": t_max,
-             "name": "Tempo (s)", "nameLocation": "middle", "nameGap": 25,
+             "name": "Tempo (h)", "nameLocation": "middle", "nameGap": 25,
              "splitLine": {"show": False}},
         ],
         "yAxis": [
