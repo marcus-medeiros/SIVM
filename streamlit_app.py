@@ -2356,12 +2356,12 @@ def renderizar_comparacao_arquivos():
 # IBS — análise temporal e correlações de SOC
 # -----------------------------------------------------------------------
 IBS_SERIES = {
-    "SOC medido": "SOC_bat1",
-    "SOC calculado": "SOC_calc_bat1",
-    "Tensão": "Voltage_bat1",
-    "Corrente": "Current_bat1",
-    "Resistência interna": "Internal_Resistance_bat1",
-    "Temperatura": "Temperature_bat1",
+    "SOC medido": "SOC_bat1_com",
+    "SOC calculado": "SOC_calc_bat1_com",
+    "Tensão": "Voltage_bat1_com",
+    "Corrente": "Current_bat1_com",
+    "Resistência interna": "Internal_Resistance_bat1_com",
+    "Temperatura": "Temperature_bat1_com",
 }
 
 IBS_PARAMETROS_EIXO = {
