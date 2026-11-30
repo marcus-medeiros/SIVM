@@ -2352,9 +2352,262 @@ def renderizar_comparacao_arquivos():
 # =======================================================================
 # 13. APLICAÇÃO PRINCIPAL
 # =======================================================================
-def pagina_ibs():
-    st.title("IBS")
-    st.info("Menu IBS criado. Em breve, novas funcionalidades.")
+# -----------------------------------------------------------------------
+# IBS — análise temporal e correlações de SOC
+# -----------------------------------------------------------------------
+IBS_SERIES = {
+    "SOC medido": "SOC_bat1",
+    "SOC calculado": "SOC_calc_bat1",
+    "Tensão": "Voltage_bat1",
+    "Corrente": "Current_bat1",
+    "Resistência interna": "Internal_Resistance_bat1",
+    "Temperatura": "Temperature_bat1",
+}
+
+IBS_PARAMETROS_EIXO = {
+    "Tensão (V)": ("Tensão", COR_ALTERNADOR),
+    "Corrente (A)": ("Corrente", COR_REGEN),
+    "Resistência interna": ("Resistência interna", COR_BOOST),
+    "Temperatura (°C)": ("Temperatura", COR_NEUTRO),
+}
+
+
+def preparar_dados_ibs_soc(dados):
+    obrigatorias = ["t_comum_bat1", "SOC_bat1", "SOC_calc_bat1"]
+    faltantes = [nome for nome in obrigatorias if get_serie(dados, nome) is None]
+    if faltantes:
+        st.error("O arquivo IBS não contém as variáveis obrigatórias: " + ", ".join(faltantes))
+        return None
+
+    tempo = get_serie(dados, "t_comum_bat1")
+    series = {rotulo: get_serie(dados, nome) for rotulo, nome in IBS_SERIES.items()}
+    series = {rotulo: valores for rotulo, valores in series.items() if valores is not None}
+    comprimentos = [len(tempo)] + [len(v) for v in series.values()]
+    n = min(comprimentos)
+    if n < 10:
+        st.warning("Existem menos de 10 amostras válidas para a análise IBS.")
+        return None
+    if len(set(comprimentos)) > 1:
+        st.warning(f"As variáveis possuem comprimentos diferentes. A análise utilizará as primeiras {n} amostras para manter o alinhamento temporal.")
+
+    tempo = tempo[:n]
+    series = {nome: valores[:n] for nome, valores in series.items()}
+    series["SOC medido"] = soc_percentual(series["SOC medido"])
+    series["SOC calculado"] = soc_percentual(series["SOC calculado"])
+    return tempo, series
+
+
+def grafico_temporal_soc_ibs(tempo, series, chave):
+    parametros = {rotulo: info for rotulo, info in IBS_PARAMETROS_EIXO.items()
+                  if info[0] in series}
+    if not parametros:
+        st.error("Nenhuma variável elétrica ou térmica foi encontrada para o eixo direito.")
+        return
+
+    escolha = st.selectbox("Variável no eixo direito:", list(parametros), key=f"ibs_soc_param_{chave}")
+    nome_param, cor_param = parametros[escolha]
+    soc = series["SOC medido"]
+    soc_calc = series["SOC calculado"]
+    parametro = series[nome_param]
+    erro = soc - soc_calc  # erro com sinal: SOC medido - SOC calculado
+
+    validos_t = np.isfinite(tempo)
+    if validos_t.sum() < 2:
+        st.warning("O vetor de tempo não possui amostras válidas suficientes.")
+        return
+    t = tempo[validos_t]
+    soc, soc_calc, parametro, erro = soc[validos_t], soc_calc[validos_t], parametro[validos_t], erro[validos_t]
+    t_min, t_max = float(np.nanmin(t)), float(np.nanmax(t))
+    erro_valido = erro[np.isfinite(erro)]
+    erro_lim = max(float(np.max(np.abs(erro_valido))) * 1.10, 0.1) if erro_valido.size else 0.1
+
+    st.subheader("Evolução temporal do SOC")
+    opcoes = {
+        "title": {"text": "SOC medido × SOC calculado", "left": "center", "top": "1%",
+                  "textStyle": {"fontSize": 16}},
+        "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
+        "legend": {"top": "8%", "data": ["SOC medido", "SOC calculado", nome_param, "Erro do SOC"]},
+        "axisPointer": {"link": [{"xAxisIndex": [0, 1]}]},
+        "grid": [
+            {"left": "8%", "right": "9%", "top": "19%", "height": "43%", "containLabel": True},
+            {"left": "8%", "right": "9%", "top": "75%", "height": "13%", "containLabel": True},
+        ],
+        "xAxis": [
+            {"type": "value", "gridIndex": 0, "min": t_min, "max": t_max,
+             "axisLabel": {"show": False}, "splitLine": {"show": False}},
+            {"type": "value", "gridIndex": 1, "min": t_min, "max": t_max,
+             "name": "Tempo (s)", "nameLocation": "middle", "nameGap": 25,
+             "splitLine": {"show": False}},
+        ],
+        "yAxis": [
+            {"type": "value", "gridIndex": 0, "name": "SOC (%)", "min": 0, "max": 100,
+             "axisLine": {"show": True, "lineStyle": {"color": COR_VEL}},
+             "splitLine": {"show": True, "lineStyle": {"type": "dashed", "opacity": 0.35}}},
+            {"type": "value", "gridIndex": 0, "name": escolha, "position": "right", "scale": True,
+             "axisLine": {"show": True, "lineStyle": {"color": cor_param}},
+             "splitLine": {"show": False}},
+            {"type": "value", "gridIndex": 1, "name": "Erro (p.p.)", "min": -erro_lim, "max": erro_lim,
+             "axisLine": {"show": True, "lineStyle": {"color": "#ce4545"}},
+             "splitLine": {"show": True, "lineStyle": {"type": "dashed", "opacity": 0.30}}},
+        ],
+        "dataZoom": [
+            {"type": "inside", "xAxisIndex": [0, 1]},
+            {"type": "slider", "xAxisIndex": [0, 1], "bottom": "1%", "height": 14},
+        ],
+        "series": [
+            {"name": "SOC medido", "type": "line", "xAxisIndex": 0, "yAxisIndex": 0,
+             "showSymbol": False, "connectNulls": False,
+             "lineStyle": {"color": COR_VEL, "width": 2.2}, "itemStyle": {"color": COR_VEL},
+             "data": to_pts(t, soc)},
+            {"name": "SOC calculado", "type": "line", "xAxisIndex": 0, "yAxisIndex": 0,
+             "showSymbol": False, "connectNulls": False,
+             "lineStyle": {"color": COR_BOOST, "width": 2, "type": "dotted"},
+             "itemStyle": {"color": COR_BOOST}, "data": to_pts(t, soc_calc)},
+            {"name": nome_param, "type": "line", "xAxisIndex": 0, "yAxisIndex": 1,
+             "showSymbol": False, "connectNulls": False,
+             "lineStyle": {"color": cor_param, "width": 1.8},
+             "itemStyle": {"color": cor_param}, "data": to_pts(t, parametro)},
+            {"name": "Erro do SOC", "type": "line", "xAxisIndex": 1, "yAxisIndex": 2,
+             "showSymbol": False, "connectNulls": False,
+             "lineStyle": {"color": "#ce4545", "width": 1.5},
+             "areaStyle": {"color": "rgba(206,69,69,0.22)"},
+             "markLine": {"silent": True, "symbol": "none",
+                          "lineStyle": {"color": "#777", "type": "dashed", "width": 1},
+                          "data": [{"yAxis": 0}]},
+             "data": to_pts(t, erro)},
+        ],
+    }
+    grafico(opcoes, "690px", f"ibs_soc_temporal_{chave}")
+    if erro_valido.size:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Erro médio absoluto", f"{fmt_br(np.mean(np.abs(erro_valido)))} p.p.")
+        c2.metric("Erro máximo absoluto", f"{fmt_br(np.max(np.abs(erro_valido)))} p.p.")
+        c3.metric("RMSE", f"{fmt_br(np.sqrt(np.mean(erro_valido ** 2)))} p.p.")
+    st.caption("Erro calculado como SOC medido − SOC calculado. Valores positivos indicam que o SOC medido está acima do calculado; valores negativos indicam o contrário.")
+
+
+def analise_correlacoes_soc_ibs(series, chave):
+    st.subheader("Matriz de correlação (Pearson)")
+    df = pd.DataFrame(series).replace([np.inf, -np.inf], np.nan)
+    df = df.dropna(axis=1, how="all")
+    if len(df) < 10 or len(df.columns) < 2:
+        st.warning("Amostras ou variáveis insuficientes para calcular a matriz de correlação.")
+        return
+
+    corr = df.corr(method="pearson", min_periods=10)
+    rotulos = list(corr.columns)
+    dados_hm = [[j, i, round(float(corr.iloc[i, j]), 3)]
+                for i in range(len(rotulos)) for j in range(len(rotulos))
+                if np.isfinite(corr.iloc[i, j])]
+    tooltip = js("""function(p) {
+        const nomes = __NOMES__;
+        return '<b>' + nomes[p.value[1]] + '</b> × <b>' + nomes[p.value[0]] +
+               '</b><br>r = ' + Number(p.value[2]).toFixed(3).replace('.', ',');
+    }""".replace("__NOMES__", json.dumps(rotulos, ensure_ascii=False)))
+    grafico({
+        "tooltip": {"formatter": tooltip},
+        "grid": {"left": "20%", "right": "5%", "bottom": "24%", "top": "5%", "containLabel": True},
+        "xAxis": {"type": "category", "data": rotulos, "axisLabel": {"rotate": 35, "fontSize": 9}},
+        "yAxis": {"type": "category", "data": rotulos, "axisLabel": {"fontSize": 9}},
+        "visualMap": {"min": -1, "max": 1, "calculable": True, "orient": "horizontal",
+                      "left": "center", "bottom": "0%",
+                      "inRange": {"color": ["#2166ac", "#f7f7f7", "#b2182b"]}},
+        "series": [{"name": "Correlação", "type": "heatmap", "data": dados_hm,
+                    "label": {"show": True, "fontSize": 9,
+                              "formatter": js("function(p) { return Number(p.value[2]).toFixed(2).replace('.', ','); }")}}],
+    }, "500px", f"ibs_soc_matriz_{chave}")
+
+    pares = []
+    for i in range(len(rotulos)):
+        for j in range(i + 1, len(rotulos)):
+            r = corr.iloc[i, j]
+            if np.isfinite(r):
+                pares.append({"Variável A": rotulos[i], "Variável B": rotulos[j],
+                              "r": round(float(r), 3), "|r|": round(abs(float(r)), 3)})
+    if pares:
+        st.markdown("**Correlações mais fortes (em módulo)**")
+        st.dataframe(pd.DataFrame(pares).sort_values("|r|", ascending=False).head(10),
+                     use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.subheader("Dispersão entre variáveis")
+    opcoes = rotulos
+    x_padrao = "Corrente" if "Corrente" in opcoes else next((v for v in opcoes if v != "SOC medido"), opcoes[0])
+    y_padrao = "SOC medido" if "SOC medido" in opcoes else opcoes[0]
+    c1, c2 = st.columns(2)
+    sx = c1.selectbox("Variável no eixo X:", opcoes, index=opcoes.index(x_padrao), key=f"ibs_soc_scatter_x_{chave}")
+    sy = c2.selectbox("Variável no eixo Y:", opcoes, index=opcoes.index(y_padrao), key=f"ibs_soc_scatter_y_{chave}")
+    pares_validos = df[[sx, sy]].dropna()
+    if len(pares_validos) < 10:
+        st.warning("Amostras válidas insuficientes para o gráfico de dispersão.")
+        return
+
+    x = pares_validos[sx].to_numpy(dtype=float)
+    y = pares_validos[sy].to_numpy(dtype=float)
+    r = float(np.corrcoef(x, y)[0, 1]) if np.ptp(x) > 0 and np.ptp(y) > 0 else float("nan")
+    series_grafico = [{"name": "Amostras", "type": "scatter", "symbolSize": 5,
+                       "itemStyle": {"color": COR_VEL, "opacity": 0.5},
+                       "data": to_pts(x[::passo_decimacao(len(x))], y[::passo_decimacao(len(y))])}]
+    if np.isfinite(r):
+        a, b = np.polyfit(x, y, 1)
+        xs = np.array([float(np.min(x)), float(np.max(x))])
+        series_grafico.append({"name": "Regressão linear", "type": "line", "showSymbol": False,
+                               "lineStyle": {"color": COR_REGEN, "width": 2, "type": "dashed"},
+                               "data": to_pts(xs, a * xs + b)})
+
+    tooltip_scatter = js("""function(p) {
+        return '<b>' + __X__ + '</b>: ' + Number(p.value[0]).toFixed(3).replace('.', ',') +
+               '<br><b>' + __Y__ + '</b>: ' + Number(p.value[1]).toFixed(3).replace('.', ',');
+    }""".replace("__X__", json.dumps(sx, ensure_ascii=False))
+         .replace("__Y__", json.dumps(sy, ensure_ascii=False)))
+    grafico({
+        "tooltip": {"trigger": "item", "formatter": tooltip_scatter},
+        "legend": {"top": "2%", "data": [s["name"] for s in series_grafico]},
+        "grid": {"left": "9%", "right": "5%", "bottom": "14%", "top": "12%", "containLabel": True},
+        "xAxis": {"type": "value", "name": sx, "nameLocation": "middle", "nameGap": 30, "scale": True},
+        "yAxis": {"type": "value", "name": sy, "scale": True},
+        "dataZoom": [{"type": "inside", "xAxisIndex": 0}, {"type": "inside", "yAxisIndex": 0}],
+        "series": series_grafico,
+    }, "500px", f"ibs_soc_scatter_{chave}")
+    if np.isfinite(r):
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Correlação de Pearson (r)", fmt_br(r, 3))
+        m2.metric("R²", fmt_br(r ** 2, 3))
+        m3.metric("Inclinação", fmt_br(float(a), 4))
+    st.caption("A correlação indica associação linear entre as variáveis, não comprova causalidade. A regressão é uma referência visual.")
+
+
+def pagina_soc_ibs(dados):
+    preparado = preparar_dados_ibs_soc(dados)
+    if preparado is None:
+        return
+    tempo, series = preparado
+    st.markdown("### Análise temporal do SOC")
+    grafico_temporal_soc_ibs(tempo, series, "bat1")
+    st.divider()
+    st.markdown("### Relação do SOC com as variáveis elétricas e térmicas")
+    analise_correlacoes_soc_ibs(series, "bat1")
+
+def pagina_ibs(arquivo_ibs, secao):
+    st.title("IBS — Sistema de gerenciamento da bateria")
+    if secao == "SOH":
+        st.subheader("Análise de SOH")
+        st.info("A análise de SOH será implementada posteriormente.")
+        return
+    if secao == "SOF":
+        st.subheader("Análise de SOF")
+        st.info("A análise de SOF será implementada posteriormente.")
+        return
+    st.subheader("Análise de SOC")
+    if arquivo_ibs is None:
+        st.info("Envie o arquivo .mat do IBS na barra lateral. O arquivo deve conter t_comum_bat1, SOC_bat1 e SOC_calc_bat1, além das variáveis elétricas e térmicas disponíveis.")
+        return
+    dados = carregar_arquivo_mat(arquivo_ibs)
+    if not dados:
+        st.error("Não foi possível carregar o arquivo IBS.")
+        return
+    st.caption(f"Arquivo carregado: {arquivo_ibs.name}")
+    pagina_soc_ibs(dados)
 
 
 def pagina_mhev(arquivo_1, arquivo_2, pagina):
@@ -2422,8 +2675,8 @@ ESTILO_MENU = {
 
 
 def main_app():
-    arquivo_1 = arquivo_2 = None
-    pagina = None
+    arquivo_1 = arquivo_2 = arquivo_ibs = None
+    pagina = secao_ibs = None
 
     with st.sidebar:
         st.markdown("<h2 style='color:#ce4545; text-align:center;'>- LOBOS ELETRIFICADOS -</h2>",
@@ -2454,7 +2707,16 @@ def main_app():
             arquivo_2 = st.file_uploader("Arquivo Highway (.mat)", type=["mat"], key="file2")
             st.markdown("---")
         else:
-            st.markdown("### 🎛️ Exibição")
+            secao_ibs = option_menu(
+                None, ["SOC", "SOH", "SOF"],
+                icons=["graph-up", "battery-half", "activity"],
+                key="nav_ibs",
+                styles=ESTILO_MENU,
+            )
+            st.markdown("---")
+            st.markdown("### 📂 Dados IBS")
+            arquivo_ibs = st.file_uploader("Arquivo IBS (.mat)", type=["mat"], key="file_ibs")
+            st.markdown("---")
 
         st.toggle("Gráficos em tema escuro", key="tema_escuro")
 
@@ -2465,7 +2727,7 @@ def main_app():
     if menu == "MHEV":
         pagina_mhev(arquivo_1, arquivo_2, pagina)
     else:
-        pagina_ibs()
+        pagina_ibs(arquivo_ibs, secao_ibs)
 # =======================================================================
 # 14. CONTROLE DE FLUXO (final do arquivo)
 # =======================================================================
