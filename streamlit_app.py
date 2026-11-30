@@ -2605,11 +2605,15 @@ def pagina_soc_ibs(dados):
     if preparado is None:
         return
     tempo, series = preparado
-    st.markdown("### Análise temporal do SOC")
-    grafico_temporal_soc_ibs(tempo, series, bateria)
-    st.divider()
-    st.markdown("### Relação do SOC com as variáveis elétricas e térmicas")
-    analise_correlacoes_soc_ibs(series, bateria)
+    tab_temporal, tab_correlacoes = st.tabs(["Temporal", "Correlações"])
+
+    with tab_temporal:
+        st.markdown("### Análise temporal do SOC")
+        grafico_temporal_soc_ibs(tempo, series, bateria)
+
+    with tab_correlacoes:
+        st.markdown("### Relação do SOC com as variáveis elétricas e térmicas")
+        analise_correlacoes_soc_ibs(series, bateria)
 
 def pagina_ibs(arquivo_ibs, secao):
     st.title("IBS — Sistema de gerenciamento da bateria")
