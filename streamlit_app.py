@@ -2446,7 +2446,7 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
             {"type": "value", "gridIndex": 0, "min": t_min, "max": t_max,
              "axisLabel": {"show": False}, "splitLine": {"show": False}},
             {"type": "value", "gridIndex": 1, "min": t_min, "max": t_max,
-             "name": "Tempo (s)", "nameLocation": "middle", "nameGap": 25,
+             "name": "Tempo (h)", "nameLocation": "middle", "nameGap": 25,
              "splitLine": {"show": False}},
         ],
         "yAxis": [
