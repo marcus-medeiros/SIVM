@@ -2356,12 +2356,12 @@ def renderizar_comparacao_arquivos():
 # IBS — análise temporal e correlações de SOC
 # -----------------------------------------------------------------------
 IBS_SERIES = {
-    "SOC medido": "SOC_bat1_com",
-    "SOC calculado": "SOC_calc_bat1_com",
-    "Tensão": "Voltage_bat1_com",
-    "Corrente": "Current_bat1_com",
-    "Resistência interna": "Internal_Resistance_bat1_com",
-    "Temperatura": "Temperature_bat1_com",
+    "SOC medido": "SOC_{bateria}_com",
+    "SOC calculado": "SOC_calc_{bateria}_com",
+    "Tensão": "Voltage_{bateria}_com",
+    "Corrente": "Current_{bateria}_com",
+    "Resistência interna": "Internal_Resistance_{bateria}_com",
+    "Temperatura": "Temperature_{bateria}_com",
 }
 
 IBS_PARAMETROS_EIXO = {
@@ -2372,15 +2372,25 @@ IBS_PARAMETROS_EIXO = {
 }
 
 
-def preparar_dados_ibs_soc(dados):
-    obrigatorias = ["t_comum_bat1", "SOC_bat1", "SOC_calc_bat1"]
+def baterias_disponiveis_ibs(dados):
+    """Identifica as baterias que possuem tempo, SOC medido e SOC calculado."""
+    disponiveis = []
+    for bateria in ("bat1", "bat2"):
+        obrigatorias = [f"t_comum_{bateria}", f"SOC_{bateria}_com", f"SOC_calc_{bateria}_com"]
+        if all(get_serie(dados, nome) is not None for nome in obrigatorias):
+            disponiveis.append(bateria)
+    return disponiveis
+
+
+def preparar_dados_ibs_soc(dados, bateria):
+    obrigatorias = [f"t_comum_{bateria}", f"SOC_{bateria}_com", f"SOC_calc_{bateria}_com"]
     faltantes = [nome for nome in obrigatorias if get_serie(dados, nome) is None]
     if faltantes:
-        st.error("O arquivo IBS não contém as variáveis obrigatórias: " + ", ".join(faltantes))
+        st.error(f"Não foram encontradas as variáveis obrigatórias da {bateria}: " + ", ".join(faltantes))
         return None
 
-    tempo = get_serie(dados, "t_comum_bat1")
-    series = {rotulo: get_serie(dados, nome) for rotulo, nome in IBS_SERIES.items()}
+    tempo = get_serie(dados, f"t_comum_{bateria}")
+    series = {rotulo: get_serie(dados, nome.format(bateria=bateria)) for rotulo, nome in IBS_SERIES.items()}
     series = {rotulo: valores for rotulo, valores in series.items() if valores is not None}
     comprimentos = [len(tempo)] + [len(v) for v in series.values()]
     n = min(comprimentos)
@@ -2578,15 +2588,28 @@ def analise_correlacoes_soc_ibs(series, chave):
 
 
 def pagina_soc_ibs(dados):
-    preparado = preparar_dados_ibs_soc(dados)
+    baterias = baterias_disponiveis_ibs(dados)
+    if not baterias:
+        st.error("Não foram encontrados dados completos de bat1 ou bat2. São necessárias as variáveis de tempo, SOC medido e SOC calculado para pelo menos uma bateria.")
+        st.caption("Padrão esperado: t_comum_bat1, SOC_bat1_com e SOC_calc_bat1_com; ou os equivalentes com bat2.")
+        return
+
+    if len(baterias) > 1:
+        bateria = st.selectbox("Bateria para análise:", baterias,
+                               format_func=lambda b: f"Bateria {b[-1]}", key="ibs_soc_bateria")
+    else:
+        bateria = baterias[0]
+        st.caption(f"Bateria detectada: {bateria[-1]}")
+
+    preparado = preparar_dados_ibs_soc(dados, bateria)
     if preparado is None:
         return
     tempo, series = preparado
     st.markdown("### Análise temporal do SOC")
-    grafico_temporal_soc_ibs(tempo, series, "bat1")
+    grafico_temporal_soc_ibs(tempo, series, bateria)
     st.divider()
     st.markdown("### Relação do SOC com as variáveis elétricas e térmicas")
-    analise_correlacoes_soc_ibs(series, "bat1")
+    analise_correlacoes_soc_ibs(series, bateria)
 
 def pagina_ibs(arquivo_ibs, secao):
     st.title("IBS — Sistema de gerenciamento da bateria")
@@ -2600,7 +2623,7 @@ def pagina_ibs(arquivo_ibs, secao):
         return
     st.subheader("Análise de SOC")
     if arquivo_ibs is None:
-        st.info("Envie o arquivo .mat do IBS na barra lateral. O arquivo deve conter t_comum_bat1, SOC_bat1 e SOC_calc_bat1, além das variáveis elétricas e térmicas disponíveis.")
+        st.info("Envie o arquivo .mat do IBS na barra lateral. O arquivo deve conter os vetores de tempo, SOC medido e SOC calculado de bat1 ou bat2, além das variáveis elétricas e térmicas disponíveis.")
         return
     dados = carregar_arquivo_mat(arquivo_ibs)
     if not dados:
