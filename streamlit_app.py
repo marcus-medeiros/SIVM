@@ -2371,8 +2371,8 @@ IBS_PARAMETROS_EIXO = {
     "Corrente (A)": ("Corrente", COR_REGEN),
     "Resistência interna": ("Resistência interna", COR_BOOST),
     "Temperatura (°C)": ("Temperatura", COR_NEUTRO),
-    "Capacidade Recarga (Ah): ("Capacidade Recarga", COR_REGEN),
-    "Capacidade Descarga (Ah): ("Capacidade Descarga", COR_BOOST),
+    "Capacidade Recarga (Ah)": ("Capacidade Recarga", COR_REGEN),
+    "Capacidade Descarga (Ah)": ("Capacidade Descarga", COR_BOOST),
 }
 
 
