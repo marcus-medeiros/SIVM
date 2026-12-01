@@ -2364,7 +2364,8 @@ IBS_SERIES = {
     "Temperatura": "Temperature_{bateria}_com",
     "Capacidade Recarga": "Capacidade_Recarga_{bateria}_com",
     "Capacidade Descarga": "Capacidade_Descarga_{bateria}_com",
-    "Capacidade Bateria": "Cap_acum_charge_{bateria}",
+    "Capacidade Recarga (Coulomb)": "Cap_acum_charge_{bateria}",
+    "Capacidade Descarga (Coulomb)": "Cap_acum_dch_{bateria}",
 }
 
 IBS_PARAMETROS_EIXO = {
@@ -2374,7 +2375,8 @@ IBS_PARAMETROS_EIXO = {
     "Temperatura (°C)": ("Temperatura", COR_NEUTRO),
     "Capacidade Recarga (Ah)": ("Capacidade Recarga", COR_REGEN),
     "Capacidade Descarga (Ah)": ("Capacidade Descarga", COR_BOOST),
-    "Capacidade Bateria (Ah)": ("Capacidade Bateria", COR_REGEN),
+    "Capacidade Recarga (Coulomb) (Ah)": ("Capacidade Recarga (Coulomb)", COR_REGEN),
+    "Capacidade Descarga (Coulomb) (Ah)": ("Capacidade Descarga (Coulomb)", COR_BOOST),
 }
 
 
