@@ -2364,7 +2364,7 @@ IBS_SERIES = {
     "Temperatura": "Temperature_{bateria}_com",
     "Capacidade Recarga": "Capacidade_Recarga_{bateria}_com",
     "Capacidade Descarga": "Capacidade_Descarga_{bateria}_com",
-    "Capacidade Bateria": "Capacidade_Ah_acumulada_{bateria}_com",
+    "Capacidade Bateria": "Cap_acum_charge_{bateria}",
 }
 
 IBS_PARAMETROS_EIXO = {
