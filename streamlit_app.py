@@ -2488,7 +2488,7 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
              "lineStyle": {"color": cor_param, "width": 1.8},
              "itemStyle": {"color": cor_param}, "data": to_pts(t, parametro)},
             {"name": "Erro do SOC", "type": "line", "xAxisIndex": 1, "yAxisIndex": 2,
-             "showSymbol": False, "connectNulls": False,
+             "showSymbol": False, "connectNulls": False, "itemStyle": {"color": "#ce4545"},
              "lineStyle": {"color": "#ce4545", "width": 1.5},
              "areaStyle": {"color": "rgba(206,69,69,0.22)"},
              "markLine": {"silent": True, "symbol": "none",
