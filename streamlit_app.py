@@ -2071,7 +2071,7 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
     ])
     grafico({
         "title": {"text": f"Comparação de {variavel}",
-                  "subtext": subtitulo + " | hastes: mín–máx, caixa: P25–P75, pontos: mín, máx e média",
+                  "subtext": subtitulo,
                   "left": "center", "top": "2%",
                   "textStyle": {"fontSize": 17, "fontWeight": "bold"},
                   "subtextStyle": {"fontSize": 11, "color": "#757575"}},
