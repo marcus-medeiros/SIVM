@@ -1973,6 +1973,7 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
             "data": [round(r["Média"], 3) for _, r in df_var.iterrows()],
             "symbol": "none",
             "lineStyle": {"color": COR_ALTERNADOR, "width": 2},
+            "itemStyle": {"color": COR_ALTERNADOR},
             "z": 9
         })
 
@@ -1983,6 +1984,7 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
             "data": [round(r["Mínimo"], 3) for _, r in df_var.iterrows()],
             "symbol": "none",
             "lineStyle": {"color": COR_VEL, "width": 2},
+            "itemStyle": {"color": COR_VEL},
             "z": 9
         })
 
@@ -1993,6 +1995,7 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
             "data": [round(r["Máximo"], 3) for _, r in df_var.iterrows()],
             "symbol": "none",
             "lineStyle": {"color": COR_REGEN, "width": 2},
+            "itemStyle": {"color": COR_REGEN},
             "z": 9
         })
 
