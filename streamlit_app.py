@@ -2467,7 +2467,7 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
              "splitLine": {"show": False}},
             {"type": "value", "gridIndex": 1, "name": "Erro (p.p.)", "min": -erro_lim, "max": erro_lim,
              "axisLine": {"show": True, "lineStyle": {"color": "#ce4545"}},
-             "axisLabel": {"formatter": js("function(v) { return Number(v).toFixed(2).replace('.', ','); }")},
+             "axisLabel": {"formatter": js("function(v) { return Number(v).toFixed(1).replace('.', ','); }")},
              "splitLine": {"show": True, "lineStyle": {"type": "dashed", "opacity": 0.30}}},
         ],
         "dataZoom": [
