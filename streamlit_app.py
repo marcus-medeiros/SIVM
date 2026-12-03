@@ -31,6 +31,7 @@ COR_REGEN = "#008848"
 COR_CARGAS_AUX = "#424242"
 COR_VEL = "#0077bd"
 COR_VAR = "#f05a24"
+COR_SOC_CALCULADO = "#F54927"
 
 # Ordem = prioridade crescente na classificação exclusiva (o último sobrescreve)
 MODOS = [
@@ -2441,7 +2442,7 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
 
     st.subheader("Evolução temporal do SOC")
     opcoes = {
-        "title": {"text": "SOC medido × SOC calculado", "left": "center", "top": "1%",
+        "title": {"text": "Telemetria IBS", "left": "center", "top": "1%",
                   "textStyle": {"fontSize": 16}},
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
         "legend": {"top": "8%", "data": ["SOC medido", "SOC calculado", nome_param, "Erro do SOC"]},
@@ -2479,8 +2480,8 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
              "data": to_pts(t, soc)},
             {"name": "SOC calculado", "type": "line", "xAxisIndex": 0, "yAxisIndex": 0,
              "showSymbol": False, "connectNulls": False,
-             "lineStyle": {"color": COR_BOOST, "width": 2, "type": "dotted"},
-             "itemStyle": {"color": COR_BOOST}, "data": to_pts(t, soc_calc)},
+             "lineStyle": {"color": COR_SOC_CALCULADO, "width": 3, "type": "dotted"},
+             "itemStyle": {"color": COR_SOC_CALCULADO}, "data": to_pts(t, soc_calc)},
             {"name": nome_param, "type": "line", "xAxisIndex": 0, "yAxisIndex": 1,
              "showSymbol": False, "connectNulls": False,
              "lineStyle": {"color": cor_param, "width": 1.8},
