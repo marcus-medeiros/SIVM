@@ -2072,6 +2072,18 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
                   "left": "center", "top": "2%",
                   "textStyle": {"fontSize": 17, "fontWeight": "bold"},
                   "subtextStyle": {"fontSize": 11, "color": "#757575"}},
+        "legend": {
+            "top": "14%",
+            "left": "center",
+            "itemWidth": 28,
+            "itemHeight": 3,
+            "itemGap": 16,
+            "data": (
+                (["Linha Média"] if mostrar_linha_media else []) +
+                (["Linha Mínimo"] if mostrar_linha_min else []) +
+                (["Linha Máximo"] if mostrar_linha_max else [])
+            )
+        },
         "tooltip": {"trigger": "item"},
         "grid": {"left": "10%", "right": "6%", "bottom": "30%", "top": "24%", "containLabel": True},
         "xAxis": {"type": "category", "data": nomes,
