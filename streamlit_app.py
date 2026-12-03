@@ -2075,6 +2075,7 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
         "legend": {
             "top": "14%",
             "left": "center",
+            "icon": "rect",
             "itemWidth": 28,
             "itemHeight": 3,
             "itemGap": 16,
