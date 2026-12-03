@@ -2445,7 +2445,7 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
         "title": {"text": "Telemetria IBS", "left": "center", "top": "1%",
                   "textStyle": {"fontSize": 16}},
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
-        "legend": {"top": "8%", "data": ["SOC medido", "SOC calculado", nome_param, "Erro do SOC"]},
+        "legend": {"top": "8%","icon": "rect","itemWidth": 16, "itemHeight": 9,"itemGap": 16, "data": ["SOC medido", "SOC calculado", nome_param, "Erro do SOC"]},
         "axisPointer": {"link": [{"xAxisIndex": [0, 1]}]},
         "grid": [
             {"left": "8%", "right": "9%", "top": "19%", "height": "43%", "containLabel": True},
