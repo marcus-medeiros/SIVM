@@ -63,6 +63,8 @@ VARS = {
     "TempBattery_com": ("Temperatura da bateria", "°C"),
     "TempVaoMotor_com": ("Temperatura do Vão Motor", "°C"),
     "TempCatalisador_com": ("Temperatura do catalisador", "°C"),
+    "TempBSG_com": ("Temperatura do BSG", "°C"),
+    "TempAdmissao_com": ("Temperatura de Admissão", "°C"),
     "TensaoAC1_norm": ("Tensão AC1", ""),
     "TensaoBSG_com": ("Tensão BSG", "V"),
     "TensaoChumbo_com": ("Tensão da bateria", "V"),
