@@ -62,7 +62,7 @@ VARS = {
     "SOH_com": ("SOH", "%"),
     "TempBattery_com": ("Temperatura da bateria", "°C"),
     "TempVaoMotor_com": ("Temperatura do Vão Motor", "°C"),
-    "TempCatalisador_com": ("Temperatura do catalisador", "°C"),
+    "TempCatalisador_com": ("Temperatura de Arrefecimento", "°C"),
     "TempBSG_com": ("Temperatura do BSG", "°C"),
     "TempAdmissao_com": ("Temperatura de Admissão", "°C"),
     "TensaoAC1_norm": ("Tensão AC1", ""),
