@@ -31,7 +31,6 @@ COR_REGEN = "#008848"
 COR_CARGAS_AUX = "#424242"
 COR_VEL = "#0077bd"
 COR_VAR = "#f05a24"
-COR_SOC_CALCULADO = "#F54927"
 
 # Ordem = prioridade crescente na classificação exclusiva (o último sobrescreve)
 MODOS = [
@@ -52,8 +51,7 @@ VARS = {
     "Speed_com": ("Velocidade", "km/h"),
     "Aceleracao_com": ("Aceleração", "m/s²"),
     "CorrenteBSG_com": ("Corrente BSG", "A"),
-    "CorrenteFiltro": ("Corrente Bat. Chumbo", "A"),
-    "CorrenteLitio_com": ("Corrente Bat. Litio", "A"),
+    "CorrenteFiltro": ("Corrente da bateria", "A"),
     "CorrenteConsumoExterno_com": ("Corrente cargas externas", "A"),
     "FluxoVolume_com": ("Fluxo volumétrico", ""),
     "FluxoMassa": ("Fluxo de massa", ""),
@@ -62,15 +60,11 @@ VARS = {
     "SOC_calc": ("SOC", "%"),
     "SOH_com": ("SOH", "%"),
     "TempBattery_com": ("Temperatura da bateria", "°C"),
-    "TempVaoMotor_com": ("Temperatura do Vão Motor", "°C"),
-    "TempCatalisador_com": ("Temperatura de Arrefecimento", "°C"),
-    "TempBSG_com": ("Temperatura do BSG", "°C"),
-    "TempAdmissao_com": ("Temperatura de Admissão", "°C"),
-    "TensaoAC1_norm": ("Tensão Pedal (AC1)", "%"),
+    "TempCatalisador_com": ("Temperatura do catalisador", "°C"),
+    "TensaoAC1_norm": ("Tensão AC1", ""),
     "TensaoBSG_com": ("Tensão BSG", "V"),
-    "TensaoChumbo_com": ("Tensão da Bat. Chumbo", "V"),
-    "TensaoLitio_com": ("Tensão do Bat. Lítio", "V"),
-    "TensaoFreio_com": ("Tensão do Freio", "V"),
+    "TensaoChumbo_com": ("Tensão da bateria", "V"),
+    "TensaoFreio_com": ("Tensão do freio", "V"),
     "Throttle_com": ("Pedal do acelerador", "%"),
     "PowerBattery_com": ("Potência da bateria", "W"),
     "PowerBSG_com": ("Potência BSG", "W"),
@@ -1978,7 +1972,6 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
             "data": [round(r["Média"], 3) for _, r in df_var.iterrows()],
             "symbol": "none",
             "lineStyle": {"color": COR_ALTERNADOR, "width": 2},
-            "itemStyle": {"color": COR_ALTERNADOR},
             "z": 9
         })
 
@@ -1989,7 +1982,6 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
             "data": [round(r["Mínimo"], 3) for _, r in df_var.iterrows()],
             "symbol": "none",
             "lineStyle": {"color": COR_VEL, "width": 2},
-            "itemStyle": {"color": COR_VEL},
             "z": 9
         })
 
@@ -2000,7 +1992,6 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
             "data": [round(r["Máximo"], 3) for _, r in df_var.iterrows()],
             "symbol": "none",
             "lineStyle": {"color": COR_REGEN, "width": 2},
-            "itemStyle": {"color": COR_REGEN},
             "z": 9
         })
 
@@ -2076,23 +2067,10 @@ def grafico_boxplot_arquivos(df_var, variavel, subtitulo, chave,
     ])
     grafico({
         "title": {"text": f"Comparação de {variavel}",
-                  "subtext": subtitulo,
+                  "subtext": subtitulo + " | hastes: mín–máx, caixa: P25–P75, pontos: mín, máx e média",
                   "left": "center", "top": "2%",
                   "textStyle": {"fontSize": 17, "fontWeight": "bold"},
                   "subtextStyle": {"fontSize": 11, "color": "#757575"}},
-        "legend": {
-            "top": "14%",
-            "left": "center",
-            "icon": "rect",
-            "itemWidth": 28,
-            "itemHeight": 3,
-            "itemGap": 16,
-            "data": (
-                (["Linha Média"] if mostrar_linha_media else []) +
-                (["Linha Mínimo"] if mostrar_linha_min else []) +
-                (["Linha Máximo"] if mostrar_linha_max else [])
-            )
-        },
         "tooltip": {"trigger": "item"},
         "grid": {"left": "10%", "right": "6%", "bottom": "30%", "top": "24%", "containLabel": True},
         "xAxis": {"type": "category", "data": nomes,
@@ -2386,8 +2364,6 @@ IBS_SERIES = {
     "Temperatura": "Temperature_{bateria}_com",
     "Capacidade Recarga": "Capacidade_Recarga_{bateria}_com",
     "Capacidade Descarga": "Capacidade_Descarga_{bateria}_com",
-    "Capacidade Recarga (Coulomb)": "Cap_acum_charge_{bateria}",
-    "Capacidade Descarga (Coulomb)": "Cap_acum_dch_{bateria}",
 }
 
 IBS_PARAMETROS_EIXO = {
@@ -2397,8 +2373,12 @@ IBS_PARAMETROS_EIXO = {
     "Temperatura (°C)": ("Temperatura", COR_NEUTRO),
     "Capacidade Recarga (Ah)": ("Capacidade Recarga", COR_REGEN),
     "Capacidade Descarga (Ah)": ("Capacidade Descarga", COR_BOOST),
-    "Capacidade Recarga (Coulomb) (Ah)": ("Capacidade Recarga (Coulomb)", COR_REGEN),
-    "Capacidade Descarga (Coulomb) (Ah)": ("Capacidade Descarga (Coulomb)", COR_BOOST),
+}
+
+IBS_UNIDADES = {
+    "SOC medido": "%", "SOC calculado": "%", "Tensão": "V",
+    "Corrente": "A", "Resistência interna": "", "Temperatura": "°C",
+    "Capacidade Recarga": "Ah", "Capacidade Descarga": "Ah", "Tensão do freio": "V",
 }
 
 
@@ -2422,16 +2402,17 @@ def preparar_dados_ibs_soc(dados, bateria):
     tempo = get_serie(dados, f"t_comum_{bateria}")
     series = {rotulo: get_serie(dados, nome.format(bateria=bateria)) for rotulo, nome in IBS_SERIES.items()}
     series = {rotulo: valores for rotulo, valores in series.items() if valores is not None}
-    comprimentos = [len(tempo)] + [len(v) for v in series.values()]
-    n = min(comprimentos)
+    n = min(len(tempo), len(series["SOC medido"]), len(series["SOC calculado"]))
     if n < 10:
         st.warning("Existem menos de 10 amostras válidas para a análise IBS.")
         return None
-    if len(set(comprimentos)) > 1:
-        st.warning(f"As variáveis possuem comprimentos diferentes. A análise utilizará as primeiras {n} amostras para manter o alinhamento temporal.")
+    tamanhos_diferentes = [nome for nome, valores in series.items() if len(valores) != n]
+    if len(tempo) != n or tamanhos_diferentes:
+        st.warning("Algumas variáveis possuem comprimentos diferentes. O SOC e o tempo foram alinhados pelo menor comprimento obrigatório; variáveis auxiliares mais curtas serão completadas com valores ausentes.")
 
     tempo = tempo[:n]
-    series = {nome: valores[:n] for nome, valores in series.items()}
+    series = {nome: (valores[:n] if len(valores) >= n else np.pad(valores, (0, n - len(valores)), constant_values=np.nan))
+              for nome, valores in series.items()}
     series["SOC medido"] = soc_percentual(series["SOC medido"])
     series["SOC calculado"] = soc_percentual(series["SOC calculado"])
     return tempo, series
@@ -2463,10 +2444,10 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
 
     st.subheader("Evolução temporal do SOC")
     opcoes = {
-        "title": {"text": "Telemetria IBS", "left": "center", "top": "1%",
+        "title": {"text": "SOC medido × SOC calculado", "left": "center", "top": "1%",
                   "textStyle": {"fontSize": 16}},
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
-        "legend": {"top": "8%","icon": "rect","itemWidth": 16, "itemHeight": 9,"itemGap": 16, "data": ["SOC medido", "SOC calculado", nome_param, "Erro do SOC"]},
+        "legend": {"top": "8%", "data": ["SOC medido", "SOC calculado", nome_param, "Erro do SOC"]},
         "axisPointer": {"link": [{"xAxisIndex": [0, 1]}]},
         "grid": [
             {"left": "8%", "right": "9%", "top": "19%", "height": "43%", "containLabel": True},
@@ -2476,7 +2457,7 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
             {"type": "value", "gridIndex": 0, "min": t_min, "max": t_max,
              "axisLabel": {"show": False}, "splitLine": {"show": False}},
             {"type": "value", "gridIndex": 1, "min": t_min, "max": t_max,
-             "name": "Tempo (h)", "nameLocation": "middle", "nameGap": 25,
+             "name": "Tempo (s)", "nameLocation": "middle", "nameGap": 25,
              "splitLine": {"show": False}},
         ],
         "yAxis": [
@@ -2488,7 +2469,6 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
              "splitLine": {"show": False}},
             {"type": "value", "gridIndex": 1, "name": "Erro (p.p.)", "min": -erro_lim, "max": erro_lim,
              "axisLine": {"show": True, "lineStyle": {"color": "#ce4545"}},
-             "axisLabel": {"formatter": js("function(v) { return Number(v).toFixed(1).replace('.', ','); }")},
              "splitLine": {"show": True, "lineStyle": {"type": "dashed", "opacity": 0.30}}},
         ],
         "dataZoom": [
@@ -2502,14 +2482,14 @@ def grafico_temporal_soc_ibs(tempo, series, chave):
              "data": to_pts(t, soc)},
             {"name": "SOC calculado", "type": "line", "xAxisIndex": 0, "yAxisIndex": 0,
              "showSymbol": False, "connectNulls": False,
-             "lineStyle": {"color": COR_SOC_CALCULADO, "width": 3, "type": "dotted"},
-             "itemStyle": {"color": COR_SOC_CALCULADO}, "data": to_pts(t, soc_calc)},
+             "lineStyle": {"color": COR_BOOST, "width": 2, "type": "dotted"},
+             "itemStyle": {"color": COR_BOOST}, "data": to_pts(t, soc_calc)},
             {"name": nome_param, "type": "line", "xAxisIndex": 0, "yAxisIndex": 1,
              "showSymbol": False, "connectNulls": False,
              "lineStyle": {"color": cor_param, "width": 1.8},
              "itemStyle": {"color": cor_param}, "data": to_pts(t, parametro)},
             {"name": "Erro do SOC", "type": "line", "xAxisIndex": 1, "yAxisIndex": 2,
-             "showSymbol": False, "connectNulls": False, "itemStyle": {"color": "#ce4545"},
+             "showSymbol": False, "connectNulls": False,
              "lineStyle": {"color": "#ce4545", "width": 1.5},
              "areaStyle": {"color": "rgba(206,69,69,0.22)"},
              "markLine": {"silent": True, "symbol": "none",
@@ -2646,6 +2626,15 @@ def pagina_soc_ibs(dados):
         st.markdown("### Relação do SOC com as variáveis elétricas e térmicas")
         analise_correlacoes_soc_ibs(series, bateria)
 
+
+
+
+
+
+
+
+
+
 def pagina_ibs(arquivo_ibs, secao):
     st.title("IBS — Sistema de gerenciamento da bateria")
     if secao == "SOH":
@@ -2656,16 +2645,236 @@ def pagina_ibs(arquivo_ibs, secao):
         st.subheader("Análise de SOF")
         st.info("A análise de SOF será implementada posteriormente.")
         return
-    st.subheader("Análise de SOC")
     if arquivo_ibs is None:
-        st.info("Envie o arquivo .mat do IBS na barra lateral. O arquivo deve conter os vetores de tempo, SOC medido e SOC calculado de bat1 ou bat2, além das variáveis elétricas e térmicas disponíveis.")
+        st.info("Envie o arquivo .mat do IBS na barra lateral para iniciar a análise.")
         return
     dados = carregar_arquivo_mat(arquivo_ibs)
     if not dados:
         st.error("Não foi possível carregar o arquivo IBS.")
         return
     st.caption(f"Arquivo carregado: {arquivo_ibs.name}")
+    st.subheader("Análise de SOC")
     pagina_soc_ibs(dados)
+
+
+
+def mascara_condicao_mhev(valores, operador, limite_1, limite_2=None):
+    valores = np.asarray(valores, dtype=float)
+    validos = np.isfinite(valores)
+    mascara = np.zeros(valores.size, dtype=bool)
+    if operador == "Maior que (>)":
+        mascara[validos] = valores[validos] > limite_1
+    elif operador == "Maior ou igual (≥)":
+        mascara[validos] = valores[validos] >= limite_1
+    elif operador == "Menor que (<)":
+        mascara[validos] = valores[validos] < limite_1
+    elif operador == "Menor ou igual (≤)":
+        mascara[validos] = valores[validos] <= limite_1
+    elif operador == "Entre" and limite_2 is not None:
+        mascara[validos] = (valores[validos] >= limite_1) & (valores[validos] <= limite_2)
+    elif operador == "Fora do intervalo" and limite_2 is not None:
+        mascara[validos] = (valores[validos] < limite_1) | (valores[validos] > limite_2)
+    return mascara
+
+
+def rgba_mhev(hex_cor, alpha=0.22):
+    cor = hex_cor.lstrip("#")
+    if len(cor) != 6:
+        return f"rgba(229,57,53,{alpha})"
+    r, g, b = (int(cor[i:i + 2], 16) for i in (0, 2, 4))
+    return f"rgba({r},{g},{b},{alpha})"
+
+
+def pagina_condicoes_mhev(arquivo_1, arquivo_2):
+    st.title("Condições personalizadas — MHEV")
+    st.caption("Crie critérios diretamente sobre os canais dos arquivos FTP e Highway. Os trechos que atendem à condição são destacados no gráfico e resumidos em intervalos.")
+
+    ciclos = ciclos_carregados(arquivo_1, arquivo_2)
+    if not ciclos:
+        st.info("Envie pelo menos um arquivo MAT FTP ou Highway na barra lateral.")
+        return
+
+    ciclo_nome = st.selectbox("Ensaio:", [c["nome"] for c in ciclos], key="mhev_cond_ciclo")
+    ciclo = next(c for c in ciclos if c["nome"] == ciclo_nome)
+    dados, prefixo = ciclo["dados"], ciclo["prefixo"]
+    sufixos = listar_series(dados, prefixo)
+    if not sufixos:
+        st.warning("Não foram encontradas séries temporais válidas neste arquivo.")
+        return
+
+    rotulos = {s: rotulo_var(s, True) for s in sufixos}
+    padrao = "TensaoFreio_com" if "TensaoFreio_com" in sufixos else sufixos[0]
+    st.markdown("#### Definição da condição")
+    c1, c2, c3 = st.columns([1.35, 1.1, 1])
+    with c1:
+        variavel_cond = st.selectbox("Variável da condição:", sufixos,
+                                     index=sufixos.index(padrao),
+                                     format_func=lambda s: rotulos[s], key=f"mhev_cond_var_{prefixo}")
+    with c2:
+        operador = st.selectbox("Operador:", ["Maior que (>)", "Maior ou igual (≥)", "Menor que (<)",
+                                               "Menor ou igual (≤)", "Entre", "Fora do intervalo"],
+                                key=f"mhev_cond_op_{prefixo}")
+    unidade_cond = unidade_var(variavel_cond)
+    limite_padrao = 14.75 if variavel_cond == "TensaoFreio_com" else 0.0
+    with c3:
+        rotulo_limite = "Limite inferior" if operador in ("Entre", "Fora do intervalo") else "Limite"
+        limite_1 = st.number_input(rotulo_limite, value=float(limite_padrao), format="%.4f",
+                                   key=f"mhev_cond_lim1_{prefixo}_{variavel_cond}")
+
+    limite_2 = None
+    if operador in ("Entre", "Fora do intervalo"):
+        c4, c5 = st.columns([1, 1])
+        with c4:
+            limite_2 = st.number_input("Limite superior", value=float(limite_1 + 1.0), format="%.4f",
+                                       key=f"mhev_cond_lim2_{prefixo}_{variavel_cond}")
+        with c5:
+            cor_regiao = st.color_picker("Cor da região destacada", "#e53935", key=f"mhev_cond_cor_{prefixo}")
+    else:
+        cor_regiao = st.color_picker("Cor da região destacada", "#e53935", key=f"mhev_cond_cor_{prefixo}")
+
+    if operador in ("Entre", "Fora do intervalo") and limite_2 <= limite_1:
+        st.warning("O limite superior precisa ser maior que o limite inferior.")
+        return
+
+    st.markdown("#### Variável para visualizar")
+    c1, c2 = st.columns([1.35, 1])
+    with c1:
+        variavel_plot = st.selectbox("Sinal exibido no gráfico:", sufixos,
+                                     index=sufixos.index(variavel_cond),
+                                     format_func=lambda s: rotulos[s], key=f"mhev_cond_plot_{prefixo}")
+    with c2:
+        eixo_x = st.radio("Eixo horizontal:", ["Tempo (s)", "Distância (km)"], horizontal=True,
+                          key=f"mhev_cond_eixo_{prefixo}")
+
+    valores_cond = get_serie(dados, f"{prefixo}{variavel_cond}")
+    valores_plot = get_serie(dados, f"{prefixo}{variavel_plot}")
+    if valores_cond is None or valores_plot is None:
+        st.error("Não foi possível carregar as séries selecionadas.")
+        return
+    n = min(len(valores_cond), len(valores_plot))
+    velocidade = get_serie(dados, f"{prefixo}Speed_com")
+    if eixo_x == "Distância (km)" and velocidade is None:
+        st.warning("A distância não pode ser calculada porque o canal de velocidade não está disponível.")
+        return
+    if velocidade is not None:
+        n = min(n, len(velocidade))
+
+    valores_cond = np.asarray(valores_cond[:n], dtype=float)
+    valores_plot = np.asarray(valores_plot[:n], dtype=float)
+    tempo = np.arange(n, dtype=float) * DT_AMOSTRAGEM
+    x = tempo if eixo_x == "Tempo (s)" else _distancia_km(velocidade[:n])
+    validos = np.isfinite(x) & np.isfinite(valores_cond)
+    if validos.sum() < 2:
+        st.warning("A variável da condição possui menos de duas amostras válidas.")
+        return
+    if np.ptp(x[np.isfinite(x)]) <= 0:
+        st.warning("O eixo selecionado não apresenta variação. Escolha Tempo (s) ou verifique a velocidade do ensaio.")
+        return
+    mascara = mascara_condicao_mhev(valores_cond, operador, limite_1, limite_2) & validos
+
+    if operador in ("Entre", "Fora do intervalo"):
+        condicao_txt = f"{rotulos[variavel_cond]} {operador.lower()} {fmt_br(limite_1, 3)} a {fmt_br(limite_2, 3)} {unidade_cond}".strip()
+        limites_linha = [
+            {"yAxis": float(limite_1), "name": f"Limite inferior: {fmt_br(limite_1, 3)}"},
+            {"yAxis": float(limite_2), "name": f"Limite superior: {fmt_br(limite_2, 3)}"},
+        ]
+    else:
+        simbolos = {"Maior que (>)": ">", "Maior ou igual (≥)": "≥", "Menor que (<)": "<", "Menor ou igual (≤)": "≤"}
+        condicao_txt = f"{rotulos[variavel_cond]} {simbolos[operador]} {fmt_br(limite_1, 3)} {unidade_cond}".strip()
+        limites_linha = [{"yAxis": float(limite_1), "name": f"Limite: {fmt_br(limite_1, 3)}"}]
+
+    ini_fim = segmentos(mascara)
+    inicios, finais = ini_fim
+    dt_validos = np.diff(tempo)
+    dt_validos = dt_validos[np.isfinite(dt_validos) & (dt_validos > 0)]
+    dt = float(np.median(dt_validos)) if dt_validos.size else DT_AMOSTRAGEM
+    dx_validos = np.diff(x)
+    dx_validos = dx_validos[np.isfinite(dx_validos) & (dx_validos > 0)]
+    dx = float(np.median(dx_validos)) if dx_validos.size else (dt if eixo_x == "Tempo (s)" else 0.001)
+
+    plot_validos = valores_plot[np.isfinite(valores_plot)]
+    if plot_validos.size == 0:
+        st.warning("A variável selecionada para o gráfico não possui valores válidos.")
+        return
+    y_min, y_max = float(np.min(plot_validos)), float(np.max(plot_validos))
+    margem = max((y_max - y_min) * 0.05, abs(y_min) * 0.01, abs(y_max) * 0.01, 0.1)
+    areas, registros = [], []
+    for i, f in zip(inicios, finais):
+        x_ini = float(x[i])
+        x_fim = float(x[f]) if f < n and np.isfinite(x[f]) else float(x[f - 1] + dx)
+        areas.append([{"xAxis": x_ini, "yAxis": y_min - margem},
+                      {"xAxis": x_fim, "yAxis": y_max + margem}])
+        trecho_cond = valores_cond[i:f]
+        trecho_plot = valores_plot[i:f]
+        cond_f = trecho_cond[np.isfinite(trecho_cond)]
+        plot_f = trecho_plot[np.isfinite(trecho_plot)]
+        reg = {
+            "Intervalo": len(registros) + 1,
+            "Início (s)": float(tempo[i]),
+            "Fim (s)": float(tempo[f - 1]),
+            "Duração (s)": float((f - i) * dt),
+            "Amostras": int(f - i),
+            f"{rotulos[variavel_cond]} — mínimo": float(np.min(cond_f)) if cond_f.size else np.nan,
+            f"{rotulos[variavel_cond]} — média": float(np.mean(cond_f)) if cond_f.size else np.nan,
+            f"{rotulos[variavel_cond]} — máximo": float(np.max(cond_f)) if cond_f.size else np.nan,
+        }
+        if variavel_plot != variavel_cond:
+            reg[f"{rotulos[variavel_plot]} — média"] = float(np.mean(plot_f)) if plot_f.size else np.nan
+        if eixo_x == "Distância (km)":
+            reg["Distância inicial (km)"] = x_ini
+            reg["Distância final (km)"] = x_fim
+        registros.append(reg)
+
+    cor_area = rgba_mhev(cor_regiao, 0.22)
+    # A linha de limite pertence ao eixo da variável condicionante; só é desenhada
+    # quando essa mesma variável está selecionada para visualização.
+    mark_line = {"silent": True, "symbol": "none", "lineStyle": {"color": cor_regiao, "type": "dashed", "width": 1.5},
+                 "label": {"show": True, "formatter": "{b}"}, "data": limites_linha} if variavel_plot == variavel_cond else None
+    passo = passo_decimacao(n)
+    serie_plot = {
+        "name": rotulos[variavel_plot], "type": "line", "showSymbol": False, "connectNulls": False,
+        "lineStyle": {"color": COR_VEL, "width": 1.8}, "itemStyle": {"color": COR_VEL},
+        "markArea": {"silent": True, "itemStyle": {"color": cor_area, "borderColor": cor_regiao, "borderWidth": 1},
+                     "data": areas},
+        "data": to_pts(x[::passo], valores_plot[::passo]),
+    }
+    if mark_line:
+        serie_plot["markLine"] = mark_line
+
+    st.markdown(f"**Condição aplicada:** `{condicao_txt}`")
+    st.caption(f"Série exibida: {rotulos[variavel_plot]}. As faixas vermelhas indicam os intervalos em que a condição foi satisfeita na variável {rotulos[variavel_cond]}.")
+    st.subheader("Regiões que atendem à condição")
+    grafico({
+        "title": {"text": condicao_txt, "left": "center", "top": "2%", "textStyle": {"fontSize": 15}},
+        "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
+        "legend": {"top": "10%", "data": [rotulos[variavel_plot]]},
+        "grid": {"left": "9%", "right": "5%", "bottom": "16%", "top": "21%", "containLabel": True},
+        "xAxis": {"type": "value", "name": eixo_x, "nameLocation": "middle", "nameGap": 28,
+                  "min": float(np.nanmin(x)), "max": float(np.nanmax(x))},
+        "yAxis": {"type": "value", "name": rotulos[variavel_plot], "min": y_min - margem, "max": y_max + margem,
+                  "scale": True, "splitLine": {"show": True, "lineStyle": {"type": "dashed", "opacity": 0.35}}},
+        "dataZoom": [{"type": "inside", "xAxisIndex": 0},
+                     {"type": "slider", "xAxisIndex": 0, "bottom": "1%", "height": 14}],
+        "series": [serie_plot],
+    }, "520px", f"mhev_cond_temporal_{prefixo}")
+
+    if not registros:
+        st.info("Nenhum intervalo atende à condição configurada.")
+        return
+
+    df_intervalos = pd.DataFrame(registros)
+    total_amostras = int(mascara.sum())
+    duracao_total = float(sum(r["Duração (s)"] for r in registros))
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Intervalos encontrados", fmt_br(len(registros), 0))
+    c2.metric("Tempo total na condição", f"{fmt_br(duracao_total)} s")
+    c3.metric("Amostras na condição", f"{100 * total_amostras / max(int(validos.sum()), 1):.1f}%")
+    st.subheader(f"Resumo dos intervalos — {len(df_intervalos)} ocorrência(s)")
+    st.dataframe(df_intervalos.style.format({c: "{:.2f}" for c in df_intervalos.select_dtypes(include="number").columns}),
+                 use_container_width=True, hide_index=True)
+    st.download_button("Baixar intervalos (CSV)", csv_bytes(df_intervalos),
+                       f"intervalos_mhev_{prefixo}_{variavel_cond.replace(' ', '_')}.csv", "text/csv",
+                       key=f"mhev_cond_download_{prefixo}")
 
 
 def pagina_mhev(arquivo_1, arquivo_2, pagina):
@@ -2682,6 +2891,9 @@ def pagina_mhev(arquivo_1, arquivo_2, pagina):
                 painel_telemetria(arquivo_2, "h", "ITEMM HGW", "tel2")
             else:
                 st.info("Envie o Arquivo 2 (.mat) na barra lateral para carregar a telemetria.")
+
+    elif pagina == "🎯 Condições personalizadas":
+        pagina_condicoes_mhev(arquivo_1, arquivo_2)
 
     elif pagina == "📊 Estatística":
         st.title("Estatística de Condições Operacionais")
@@ -2721,6 +2933,7 @@ PAGINAS_MHEV = {
     "Eventos & KPIs": ("🧩 Eventos & KPIs", "lightning-charge"),
     "Correlações":    ("🔗 Correlações",    "diagram-3"),
     "Comparação":     ("⚖️ Comparação",     "arrow-left-right"),
+    "Condições personalizadas": ("🎯 Condições personalizadas", "sliders"),
 }
 
 ESTILO_MENU = {
