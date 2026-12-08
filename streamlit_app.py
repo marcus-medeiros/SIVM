@@ -901,12 +901,16 @@ def grafico_temporal(dados, prefixo, sufixo_dir, subtitulo, chave, estilo=ESTILO
     grafico(opcoes, altura, chave)
 
 
-def grafico_sobreposto(dados_a, dados_b, nome_a, nome_b, prefixo, sufixo, eixo_x, chave):
+def grafico_sobreposto(dados_a, dados_b, nome_a, nome_b, prefixo, sufixo, eixo_x, chave,
+                       condicao_a=None, condicao_b=None):
     """Dois ensaios no mesmo gráfico (velocidade à esquerda, variável à direita)."""
     por_tempo = eixo_x.startswith("Tempo")
-    series, legenda = [], []
-    estilos = [("A", dados_a, "solid", 1.0), ("B", dados_b, "dashed", 0.75)]
-    for rot, d, traco, _ in estilos:
+    series, legenda, series_cond = [], [], []
+    estilos = [
+        ("A", dados_a, "solid", condicao_a, 0.16),
+        ("B", dados_b, "dashed", condicao_b, 0.25),
+    ]
+    for rot, d, traco, condicao, opacidade in estilos:
         v = get_serie(d, f"{prefixo}Speed_com")
         y = get_serie(d, f"{prefixo}{sufixo}")
         if v is None or y is None:
@@ -918,6 +922,42 @@ def grafico_sobreposto(dados_a, dados_b, nome_a, nome_b, prefixo, sufixo, eixo_x
         sl = slice(None, None, passo_decimacao(n))
         nv, ny = f"Velocidade — {rot}", f"{rotulo_var(sufixo)} — {rot}"
         legenda += [nv, ny]
+
+        # A condição é calculada separadamente para cada arquivo, pois os sinais
+        # e os intervalos que atendem ao critério podem ser diferentes em A e B.
+        if condicao:
+            suf_cond = condicao.get("variavel")
+            valores_cond = get_serie(d, f"{prefixo}{suf_cond}") if suf_cond else None
+            if valores_cond is not None:
+                nc = min(n, len(valores_cond))
+                x_cond = x[:nc]
+                mascara = mascara_condicao_mhev(
+                    valores_cond[:nc], condicao.get("operador"),
+                    condicao.get("limite_1", 0.0), condicao.get("limite_2")
+                )
+                mascara &= np.isfinite(x_cond)
+                intervalos = _intervalos_mascara(mascara, x_cond)
+                if intervalos:
+                    cor = condicao.get("cor", "#e53935")
+                    nome_cond = f"Condição — {rot}"
+                    legenda.append(nome_cond)
+                    series_cond.append({
+                        "name": nome_cond, "type": "line", "yAxisIndex": 0,
+                        "data": [], "showSymbol": False,
+                        "lineStyle": {"color": cor, "width": 2, "type": "dashed"},
+                        "itemStyle": {"color": cor},
+                        "markArea": {
+                            "silent": True,
+                            "itemStyle": {
+                                "color": rgba_mhev(cor, opacidade),
+                                "borderColor": cor, "borderWidth": 1,
+                                "borderType": "solid" if rot == "A" else "dashed",
+                            },
+                            "data": intervalos,
+                        },
+                        "z": 1, "tooltip": {"show": False},
+                    })
+
         series.append({"name": nv, "type": "line", "yAxisIndex": 0, "showSymbol": False,
                        "data": to_pts(x[sl], v[sl]),
                        "lineStyle": {"color": COR_VEL, "width": 2, "type": traco},
@@ -926,6 +966,9 @@ def grafico_sobreposto(dados_a, dados_b, nome_a, nome_b, prefixo, sufixo, eixo_x
                        "data": to_pts(x[sl], y[sl]),
                        "lineStyle": {"color": COR_VAR, "width": 2, "type": traco},
                        "itemStyle": {"color": COR_VAR}})
+
+    # As áreas são colocadas antes das curvas para permanecerem ao fundo.
+    series = series_cond + series
     rot_x = "Tempo (s)" if por_tempo else "Distância (km)"
     opcoes = {
         "title": {"text": "Ensaios sobrepostos", "subtext": f"A: {nome_a} | B: {nome_b} (B tracejado)",
@@ -2279,9 +2322,33 @@ def exibir_comparacao_temporal(arquivos, prefixo, chave):
                           index=comuns.index("SOC_calc") if "SOC_calc" in comuns else 0, key=f"tmp_var_{chave}")
     layout = c2.radio("Layout:", ["Separados", "Sobrepostos"], horizontal=True, key=f"tmp_lay_{chave}")
     eixo = c3.radio("Eixo X:", ["Tempo (s)", "Distância (km)"], horizontal=True, key=f"tmp_eixo_{chave}")
+
+    # Recupera a condição salva no submenu MHEV e aplica o mesmo critério
+    # independentemente ao primeiro e ao segundo ensaio.
+    cond_salva = st.session_state.get(f"mhev_condicao_ativa_{prefixo}")
+    mostrar_condicao = False
+    if cond_salva:
+        st.caption(f"Condição personalizada disponível: {cond_salva.get('rotulo', 'Condição personalizada')}")
+        mostrar_condicao = st.checkbox(
+            "Sobrepor condição personalizada nos gráficos de comparação",
+            value=True, key=f"tmp_{chave}_mostrar_condicao_personalizada"
+        )
+
+    nome_canal_cond = f"{prefixo}{cond_salva.get('variavel', '')}" if cond_salva else None
+    cond_a = cond_salva if mostrar_condicao and nome_canal_cond and get_serie(da, nome_canal_cond) is not None else None
+    cond_b = cond_salva if mostrar_condicao and nome_canal_cond and get_serie(db, nome_canal_cond) is not None else None
+    if mostrar_condicao and cond_salva:
+        if cond_a is None:
+            st.caption(f"A variável {cond_salva.get('variavel')} não está disponível no primeiro ensaio; a condição não será desenhada nele.")
+        if cond_b is None:
+            st.caption(f"A variável {cond_salva.get('variavel')} não está disponível no segundo ensaio; a condição não será desenhada nele.")
+
     if layout == "Sobrepostos":
-        grafico_sobreposto(da, db, arquivos[ia].name, arquivos[ib].name, prefixo, sufixo, eixo, f"tmp_sob_{chave}")
+        grafico_sobreposto(da, db, arquivos[ia].name, arquivos[ib].name,
+                           prefixo, sufixo, eixo, f"tmp_sob_{chave}",
+                           condicao_a=cond_a, condicao_b=cond_b)
         return
+
     estilo = st.selectbox("Visualização dos modos:", ESTILOS, key=f"tmp_est_{chave}")
     sel = st.multiselect("Modos exibidos:", [m["nome"] for m in MODOS], default=[m["nome"] for m in MODOS],
                          key=f"tmp_msel_{chave}")
@@ -2293,21 +2360,6 @@ def exibir_comparacao_temporal(arquivos, prefixo, chave):
     
     tipo_marcador = "pin"
     fases = None
-    cond_salva = st.session_state.get(f"mhev_condicao_ativa_{prefixo}")
-    mostrar_condicao = False
-    if cond_salva:
-        st.caption(f"Condição personalizada: {cond_salva.get('rotulo', 'Condição personalizada')}")
-        mostrar_condicao = st.checkbox(
-            "Sobrepor condição personalizada nos gráficos dos ensaios",
-            value=True, key=f"tmp_{chave}_mostrar_condicao_personalizada"
-        )
-    cond_a = cond_salva if mostrar_condicao and cond_salva and f"{prefixo}{cond_salva.get('variavel', '')}" in da else None
-    cond_b = cond_salva if mostrar_condicao and cond_salva and f"{prefixo}{cond_salva.get('variavel', '')}" in db else None
-    if mostrar_condicao and cond_salva:
-        if cond_a is None:
-            st.caption(f"A variável {cond_salva.get('variavel')} não está disponível no primeiro ensaio.")
-        if cond_b is None:
-            st.caption(f"A variável {cond_salva.get('variavel')} não está disponível no segundo ensaio.")
     st.markdown("#### Primeiro ensaio")
     grafico_temporal(da, prefixo, sufixo, arquivos[ia].name, f"tmp_ga_{chave}",
                  estilo, modos_idx, None, eixo, fases,
