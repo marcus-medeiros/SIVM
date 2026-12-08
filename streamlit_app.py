@@ -520,8 +520,14 @@ def _distancia_km(vel: np.ndarray) -> np.ndarray:
 
 
 def _intervalos_modo(modos, x, idx_modo):
-    ini, fim = segmentos(modos == idx_modo)
-    passo_x = (x[-1] - x[-2]) if len(x) > 1 else DT_AMOSTRAGEM
+    return _intervalos_mascara(np.asarray(modos) == idx_modo, x)
+
+
+def _intervalos_mascara(mascara, x):
+    ini, fim = segmentos(np.asarray(mascara, dtype=bool))
+    if len(x) < 2:
+        return []
+    passo_x = float(x[-1] - x[-2])
     saida = []
     for i, f in zip(ini, fim):
         x0 = float(x[i])
@@ -533,7 +539,7 @@ def _intervalos_modo(modos, x, idx_modo):
 def grafico_temporal(dados, prefixo, sufixo_dir, subtitulo, chave, estilo=ESTILOS[0],
                      modos_sel=None, janela=None, eixo_x="Tempo (s)", fases=None,
                      mostrar_max=True, mostrar_min=True, mostrar_media=True,
-                     tipo_marcador="pin"):
+                     tipo_marcador="pin", condicao_personalizada=None):
     """
     Velocidade × variável com visualização dos modos, sombreado, faixa,
     linha colorida e valores de máximo, mínimo e média.
@@ -618,6 +624,43 @@ def grafico_temporal(dados, prefixo, sufixo_dir, subtitulo, chave, estilo=ESTILO
                     "data": inter
                 }
             })
+
+    # Condição personalizada configurada no submenu MHEV.
+    # É desenhada como uma faixa vertical translúcida no gráfico principal,
+    # sem substituir a faixa inferior dos modos originais (Boost, Frenagem etc.).
+    if condicao_personalizada:
+        suf_cond = condicao_personalizada.get("variavel")
+        valores_cond = get_serie(dados, f"{prefixo}{suf_cond}") if suf_cond else None
+        if valores_cond is not None:
+            mascara_cond = np.zeros(n, dtype=bool)
+            n_cond = min(n, len(valores_cond))
+            if n_cond:
+                mascara_cond[:n_cond] = mascara_condicao_mhev(
+                    valores_cond[:n_cond],
+                    condicao_personalizada.get("operador"),
+                    condicao_personalizada.get("limite_1", 0.0),
+                    condicao_personalizada.get("limite_2")
+                )
+            mascara_cond = mascara_cond[i0:i1]
+            inter_cond = _intervalos_mascara(mascara_cond, x)
+            if inter_cond:
+                cor_cond = condicao_personalizada.get("cor", "#e53935")
+                nome_cond = condicao_personalizada.get("rotulo", "Condição personalizada")
+                legenda.append(nome_cond)
+                series.append({
+                    "name": nome_cond, "type": "line",
+                    "xAxisIndex": 0, "yAxisIndex": 0,
+                    "data": [], "showSymbol": False,
+                    "lineStyle": {"color": cor_cond, "width": 2.5, "type": "dashed"},
+                    "itemStyle": {"color": cor_cond},
+                    "markArea": {
+                        "silent": True,
+                        "itemStyle": {"color": rgba_mhev(cor_cond, 0.16),
+                                       "borderColor": cor_cond, "borderWidth": 1},
+                        "data": inter_cond
+                    },
+                    "z": 2, "tooltip": {"show": False}
+                })
 
     # Configuração dos rótulos sem símbolos visíveis
     config_marcador = {
@@ -1414,10 +1457,22 @@ def painel_telemetria(arquivo, prefixo, nome_ciclo, chave):
             if tmax > 10:
                 janela = st.slider("Janela de tempo (s)", 0.0, float(tmax), (0.0, float(tmax)),
                                    step=1.0, key=f"{chave}_janela")
-            fases = None                 
+            fases = None
+            cond_salva = st.session_state.get(f"mhev_condicao_ativa_{prefixo}")
+            mostrar_condicao = False
+            if cond_salva:
+                st.caption(f"Condição personalizada disponível: {cond_salva.get('rotulo', 'Condição personalizada')}")
+                mostrar_condicao = st.checkbox(
+                    "Sobrepor condição personalizada no gráfico temporal",
+                    value=True, key=f"{chave}_mostrar_condicao_personalizada"
+                )
+                if cond_salva.get("variavel") and f"{prefixo}{cond_salva['variavel']}" not in dados:
+                    st.warning(f"O canal usado na condição ({cond_salva['variavel']}) não existe neste arquivo.")
+                    mostrar_condicao = False
             grafico_temporal(dados, prefixo, sufixo, arquivo.name, f"{chave}_temporal",
                  estilo, modos_idx, janela, eixo, fases,
-                 mostrar_max, mostrar_min, mostrar_media, tipo_marcador)
+                 mostrar_max, mostrar_min, mostrar_media, tipo_marcador,
+                 condicao_personalizada=cond_salva if mostrar_condicao else None)
 
     with t_ah:
         grafico_ah_acumulado(dados, prefixo, arquivo.name, f"{chave}_ah")
@@ -2238,14 +2293,31 @@ def exibir_comparacao_temporal(arquivos, prefixo, chave):
     
     tipo_marcador = "pin"
     fases = None
+    cond_salva = st.session_state.get(f"mhev_condicao_ativa_{prefixo}")
+    mostrar_condicao = False
+    if cond_salva:
+        st.caption(f"Condição personalizada: {cond_salva.get('rotulo', 'Condição personalizada')}")
+        mostrar_condicao = st.checkbox(
+            "Sobrepor condição personalizada nos gráficos dos ensaios",
+            value=True, key=f"tmp_{chave}_mostrar_condicao_personalizada"
+        )
+    cond_a = cond_salva if mostrar_condicao and cond_salva and f"{prefixo}{cond_salva.get('variavel', '')}" in da else None
+    cond_b = cond_salva if mostrar_condicao and cond_salva and f"{prefixo}{cond_salva.get('variavel', '')}" in db else None
+    if mostrar_condicao and cond_salva:
+        if cond_a is None:
+            st.caption(f"A variável {cond_salva.get('variavel')} não está disponível no primeiro ensaio.")
+        if cond_b is None:
+            st.caption(f"A variável {cond_salva.get('variavel')} não está disponível no segundo ensaio.")
     st.markdown("#### Primeiro ensaio")
     grafico_temporal(da, prefixo, sufixo, arquivos[ia].name, f"tmp_ga_{chave}",
                  estilo, modos_idx, None, eixo, fases,
-                 mostrar_max, mostrar_min, mostrar_media, tipo_marcador)
+                 mostrar_max, mostrar_min, mostrar_media, tipo_marcador,
+                 condicao_personalizada=cond_a)
     st.markdown("#### Segundo ensaio")
     grafico_temporal(db, prefixo, sufixo, arquivos[ib].name, f"tmp_gb_{chave}",
                  estilo, modos_idx, None, eixo, fases,
-                 mostrar_max, mostrar_min, mostrar_media, tipo_marcador)
+                 mostrar_max, mostrar_min, mostrar_media, tipo_marcador,
+                 condicao_personalizada=cond_b)
 
 def bloco_comparacao(rotulo, arquivos, prefixo, chave):
     condicoes = {"Todas as amostras": None, "Boost": "boo", "Alternador": "alt",
@@ -2782,6 +2854,17 @@ def pagina_condicoes_mhev(arquivo_1, arquivo_2):
         simbolos = {"Maior que (>)": ">", "Maior ou igual (≥)": "≥", "Menor que (<)": "<", "Menor ou igual (≤)": "≤"}
         condicao_txt = f"{rotulos[variavel_cond]} {simbolos[operador]} {fmt_br(limite_1, 3)} {unidade_cond}".strip()
         limites_linha = [{"yAxis": float(limite_1), "name": f"Limite: {fmt_br(limite_1, 3)}"}]
+
+    # Guarda os critérios por tipo de ciclo (FTP/Highway) para reutilizá-los
+    # em qualquer gráfico temporal correspondente que contenha a variável.
+    st.session_state[f"mhev_condicao_ativa_{prefixo}"] = {
+        "variavel": variavel_cond,
+        "operador": operador,
+        "limite_1": float(limite_1),
+        "limite_2": float(limite_2) if limite_2 is not None else None,
+        "cor": cor_regiao,
+        "rotulo": condicao_txt,
+    }
 
     ini_fim = segmentos(mascara)
     inicios, finais = ini_fim
