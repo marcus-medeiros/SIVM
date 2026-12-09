@@ -96,10 +96,9 @@ KPIS_ESC = {
 }
 
 ESTILOS = [
-    "Sombreado nos gráficos",
     "Faixa de modos + sombreado",
     "Faixa de modos",
-    "Linha colorida + faixa",
+    "Sombreado nos gráficos",
 ]
 
 
@@ -539,7 +538,7 @@ def _intervalos_mascara(mascara, x):
     return saida
 
 
-def grafico_temporal(dados, prefixo, sufixo_dir, subtitulo, chave, estilo=ESTILOS[0],
+def grafico_temporal(dados, prefixo, sufixo_dir, subtitulo, chave, estilo=ESTILOS[2],
                      modos_sel=None, janela=None, eixo_x="Tempo (s)", fases=None,
                      mostrar_max=True, mostrar_min=True, mostrar_media=True,
                      tipo_marcador="pin", condicao_personalizada=None):
