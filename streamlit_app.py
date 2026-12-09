@@ -1486,7 +1486,7 @@ def painel_telemetria(arquivo, prefixo, nome_ciclo, chave):
                 st.caption(f"Condição personalizada disponível: {cond_salva.get('rotulo', 'Condição personalizada')}")
                 mostrar_condicao = st.checkbox(
                     "Sobrepor condição personalizada no gráfico temporal",
-                    value=True, key=f"{chave}_mostrar_condicao_personalizada"
+                    value=False, key=f"{chave}_mostrar_condicao_personalizada"
                 )
                 criterios_salvos = cond_salva.get("criterios") or ([cond_salva] if cond_salva.get("variavel") else [])
                 ausentes = [c.get("variavel") for c in criterios_salvos
