@@ -575,9 +575,9 @@ def grafico_temporal(dados, prefixo, sufixo_dir, subtitulo, chave, estilo=ESTILO
     x, vel, dire, modos = x[i0:i1], vel[i0:i1], dire[i0:i1], modos[i0:i1]
 
     modos_sel = modos_sel if modos_sel is not None else list(range(1, len(MODOS) + 1))
-    faixa = estilo in (ESTILOS[0], ESTILOS[1], ESTILOS[3])
+    faixa = estilo in (ESTILOS[0], ESTILOS[1])
     sombra = estilo in (ESTILOS[0], ESTILOS[2])
-    colorida = estilo == ESTILOS[3]
+    colorida = estilo == None
 
     passo = passo_decimacao(len(x))
     sl = slice(None, None, passo)
