@@ -3162,10 +3162,6 @@ def pagina_condicoes_mhev(arquivo_1, arquivo_2):
     with c_fora:
         mostrar_fora = st.checkbox("Mostrar pontos fora do modo", value=True, disabled=not comparar,
                                    key=f"mhev_cond_fora_{prefixo}")
-    if "Passive Boost" not in modos:
-        st.caption("Passive Boost não foi encontrado neste arquivo (busco canais condicao_* com «pas» ou «pboo» no nome). "
-                   "Canais de modo disponíveis: " + (", ".join(f"`{m['canal']}`" for m in modos.values()) or "nenhum") + ".")
-
     with st.expander("Opções do gráfico"):
         o1, o2, o3 = st.columns(3)
         cor_regiao = o1.color_picker("Cor dos pontos coincidentes", anterior.get("cor", "#e53935"), key=f"mhev_cond_cor_{prefixo}")
