@@ -3398,7 +3398,7 @@ def pagina_mhev(arquivo_1, arquivo_2, pagina):
             else:
                 st.info("Envie o Arquivo 2 (.mat) na barra lateral para carregar a telemetria.")
 
-    elif pagina == "🎯 Condições personalizadas":
+    elif pagina == "🎯 Condições":
         pagina_condicoes_mhev(arquivo_1, arquivo_2)
 
     elif pagina == "📊 Estatística":
@@ -3439,7 +3439,7 @@ PAGINAS_MHEV = {
     "Eventos & KPIs": ("🧩 Eventos & KPIs", "lightning-charge"),
     "Correlações":    ("🔗 Correlações",    "diagram-3"),
     "Comparação":     ("⚖️ Comparação",     "arrow-left-right"),
-    "Condições personalizadas": ("🎯 Condições personalizadas", "sliders"),
+    "Condições": ("🎯 Condições", "sliders"),
 }
 
 ESTILO_MENU = {
