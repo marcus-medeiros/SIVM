@@ -3315,10 +3315,11 @@ def pagina_condicoes_mhev(arquivo_1, arquivo_2):
     k1.metric("Amostras analisadas", fmt_br(n_valid, 0))
     k2.metric("Na condição", f"{fmt_br(n_cond, 0)} ({fmt_br(pct(n_cond, n_valid), 1)}%)")
     k3.metric(f"Em {modo_nome}", f"{fmt_br(n_modo, 0)} ({fmt_br(pct(n_modo, n_valid), 1)}%)")
-    k4.metric("Coincidentes", f"{fmt_br(an['n_ambos'], 0)} ({fmt_br(pct(an['n_ambos'], n_cond), 1)}% da condição)")
+    k4.metric("Coincidentes", f"{fmt_br(an['n_ambos'], 0)} ({fmt_br(pct(an['n_ambos'], n_cond), 1)}%)", help="Percentual em relação às amostras da condição.")
     k5, k6, k7, k8 = st.columns(4)
-    k5.metric("Condição fora do modo", f"{fmt_br(an['n_so_cond'], 0)} ({fmt_br(pct(an['n_so_cond'], n_cond), 1)}% da condição)")
-    k6.metric("Modo sem a condição", f"{fmt_br(an['n_so_modo'], 0)} ({fmt_br(pct(an['n_so_modo'], n_modo), 1)}% do modo)")
+    k5.metric("Condição fora do modo", f"{fmt_br(an['n_so_cond'], 0)} ({fmt_br(pct(an['n_so_cond'], n_cond), 1)}%)",
+               help="Percentual em relação às amostras da condição.")
+    k6.metric("Modo sem a condição", f"{fmt_br(an['n_so_modo'], 0)} ({fmt_br(pct(an['n_so_modo'], n_modo), 1)}%)", help="Percentual em relação às amostras do modo.")
     k7.metric("Cobertura do modo", f"{fmt_br(pct(an['n_ambos'], n_modo), 1)}%",
               help="Parcela das amostras do modo que também atendem à condição.")
     uniao = an["n_cond"] + n_modo - an["n_ambos"]
@@ -3326,7 +3327,7 @@ def pagina_condicoes_mhev(arquivo_1, arquivo_2):
               help="Coincidentes ÷ (condição ∪ modo). 100% = as duas máscaras são idênticas.")
     nem_um_nem_outro = n_valid - uniao
     st.caption(f"Amostras que não estão na condição nem no modo: {fmt_br(nem_um_nem_outro, 0)} "
-               f"({fmt_br(pct(nem_um_nem_outro, n_valid), 1)}% do total). "
+               f"({fmt_br(pct(nem_um_nem_outro, n_valid), 1)}%). "
                f"Tempo coincidente: {fmt_br(an['n_ambos'] * dt)} s.")
 
     df_int = classificar_intervalos(mask_cond, an, tempo, dt, tol_s)
