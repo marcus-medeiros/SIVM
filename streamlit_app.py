@@ -3115,10 +3115,12 @@ def pagina_condicoes_mhev(arquivo_1, arquivo_2):
         lim1 = float(lim1)
         lim2 = None
         if op in ("Entre", "Fora do intervalo"):
-            if pd.isna(lim2) or float(lim2) <= lim1:
-                erros.append(f"Critério {letra}: informe um limite superior maior que o inferior.")
+            if pd.isna(lim2):
+                erros.append(f"Critério {letra}: «{linha.get('Operador')}» precisa dos dois limites; preencha a coluna «Limite superior».")
                 continue
             lim2 = float(lim2)
+            if lim2 < lim1:      # inverte automaticamente se vierem fora de ordem
+                lim1, lim2 = lim2, lim1
         criterios.append({"id": letra, "variavel": var, "operador": op, "limite_1": lim1, "limite_2": lim2})
     if erros or not criterios:
         for msg in erros:
