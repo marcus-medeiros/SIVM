@@ -2780,6 +2780,27 @@ def pagina_ibs(arquivo_ibs, secao):
 
 
 
+# =======================================================================
+# CONDIÇÕES PERSONALIZADAS (MHEV)
+# =======================================================================
+LETRAS_CRITERIOS = "ABCDEFGH"          # até 8 critérios nomeados A..H
+COR_PASSIVE_BOOST = "#00acc1"
+COR_FORA_MODO = "#424242"
+MAX_PTS_SCATTER = 20000                # limite de pontos desenhados nos scatters
+MAX_PTS_LINHA_COND = 30000
+
+# rótulo curto exibido na tabela -> operador interno (mantém compatibilidade com o restante do app)
+OPERADORES_CURTOS = {
+    ">": "Maior que (>)",
+    "≥": "Maior ou igual (≥)",
+    "<": "Menor que (<)",
+    "≤": "Menor ou igual (≤)",
+    "entre": "Entre",
+    "fora de": "Fora do intervalo",
+}
+ORDEM_MODOS_COMPARACAO = ["Boost", "Frenagem", "Alternador", "Passive Boost", "Neutro"]
+
+
 def mascara_condicao_mhev(valores, operador, limite_1, limite_2=None):
     valores = np.asarray(valores, dtype=float)
     validos = np.isfinite(valores)
@@ -2799,8 +2820,96 @@ def mascara_condicao_mhev(valores, operador, limite_1, limite_2=None):
     return mascara
 
 
+# ---------- Expressões lógicas: (A|B)&C, A & ~B, (A OU B) E C ... ----------
+def _tokens_expressao(texto: str) -> list:
+    """Quebra a expressão em tokens normalizados: 'AND', 'OR', 'NOT', '(', ')' ou ('ID', letra)."""
+    tokens = []
+    for bruto in re.findall(r"&&|\|\||[&|~!()]|[A-Za-zÃã]+|\S", texto or ""):
+        t = bruto.upper()
+        if t in ("&", "&&", "AND"):
+            tokens.append("AND")
+        elif t in ("|", "||", "OR", "OU"):
+            tokens.append("OR")
+        elif t in ("~", "!", "NOT", "NAO", "NÃO"):
+            tokens.append("NOT")
+        elif t in ("(", ")"):
+            tokens.append(t)
+        elif len(t) == 1 and t.isalpha():
+            tokens.append(("ID", t))
+        else:
+            raise ValueError(f"Símbolo não reconhecido: «{bruto}». Use letras de critérios, &, |, ~ e parênteses.")
+    return tokens
+
+
+def letras_da_expressao(texto: str) -> set:
+    try:
+        return {t[1] for t in _tokens_expressao(texto) if isinstance(t, tuple)}
+    except ValueError:
+        return set()
+
+
+def avaliar_expressao_logica(texto: str, mascaras: dict) -> np.ndarray:
+    """
+    Avalia a expressão sem usar eval(). Precedência: NÃO > E > OU.
+    `mascaras` mapeia a letra do critério à máscara booleana correspondente.
+    """
+    tokens = _tokens_expressao(texto)
+    if not tokens:
+        raise ValueError("A expressão está vazia.")
+    pos = [0]
+
+    def ver():
+        return tokens[pos[0]] if pos[0] < len(tokens) else None
+
+    def consumir():
+        t = ver()
+        pos[0] += 1
+        return t
+
+    def ou():
+        r = e()
+        while ver() == "OR":
+            consumir()
+            r = r | e()
+        return r
+
+    def e():
+        r = nao()
+        while ver() == "AND":
+            consumir()
+            r = r & nao()
+        return r
+
+    def nao():
+        if ver() == "NOT":
+            consumir()
+            return ~nao()
+        return atomo()
+
+    def atomo():
+        t = consumir()
+        if t == "(":
+            r = ou()
+            if consumir() != ")":
+                raise ValueError("Parêntese aberto sem fechamento.")
+            return r
+        if isinstance(t, tuple):
+            if t[1] not in mascaras:
+                raise ValueError(f"O critério «{t[1]}» não existe na tabela.")
+            return mascaras[t[1]]
+        raise ValueError("Expressão incompleta ou operador fora de lugar.")
+
+    resultado = ou()
+    if pos[0] < len(tokens):
+        raise ValueError("Há um trecho inesperado na expressão (falta um & ou |?).")
+    return resultado
+
+
 def avaliar_condicoes_mhev(dados, prefixo, condicao, n_ref=None):
-    """Combina uma ou mais condições (E/OU) e retorna máscara e comprimento válido."""
+    """
+    Avalia a condição salva e retorna (máscara, comprimento válido).
+    Aceita o formato novo (com "expressao") e o antigo (apenas "logica" E/OU).
+    """
     if not condicao:
         return None, 0
     criterios = condicao.get("criterios") or ([condicao] if condicao.get("variavel") else [])
@@ -2821,6 +2930,12 @@ def avaliar_condicoes_mhev(dados, prefixo, condicao, n_ref=None):
         return None, 0
     masks = [mascara_condicao_mhev(v[:n], c.get("operador"), c.get("limite_1", 0.0), c.get("limite_2"))
              for c, v in sinais]
+    expressao = str(condicao.get("expressao") or "").strip()
+    if expressao:
+        try:
+            return avaliar_expressao_logica(expressao, dict(zip(LETRAS_CRITERIOS, masks))), n
+        except ValueError:
+            return None, 0
     logica = str(condicao.get("logica", "E")).upper()
     return (np.logical_or.reduce(masks) if logica in ("OU", "OR") else np.logical_and.reduce(masks)), n
 
@@ -2847,9 +2962,122 @@ def rgba_mhev(hex_cor, alpha=0.22):
     return f"rgba({r},{g},{b},{alpha})"
 
 
+# ---------- Modos de operação disponíveis para comparação ----------
+def modos_comparacao_mhev(dados, prefixo) -> dict:
+    """
+    {rótulo: {"cor", "serie", "canal"}} com os canais condicao_* do arquivo.
+    Além dos modos padrão, qualquer outro canal condicao_* vira uma opção; os que tiverem
+    'pas'/'pboo' no nome são rotulados como Passive Boost.
+    """
+    saida = {}
+    conhecidos = set()
+    for m in MODOS:
+        canal = f"{prefixo}condicao_{m['cod']}"
+        conhecidos.add(canal)
+        serie = get_serie(dados, canal)
+        if serie is not None and serie.size > 1:
+            saida[m["curto"]] = {"cor": m["cor"], "serie": serie, "canal": canal}
+    for nome in dados:
+        if not nome.startswith(f"{prefixo}condicao_") or nome in conhecidos:
+            continue
+        serie = get_serie(dados, nome)
+        if serie is None or serie.size < 2:
+            continue
+        sufixo = nome[len(prefixo) + len("condicao_"):]
+        passivo = re.search(r"pas|pboo|pbo", sufixo, re.I) is not None
+        rotulo = "Passive Boost" if passivo else f"Canal {sufixo}"
+        saida[rotulo] = {"cor": COR_PASSIVE_BOOST if passivo else "#607d8b", "serie": serie, "canal": nome}
+    ordem = {nome: i for i, nome in enumerate(ORDEM_MODOS_COMPARACAO)}
+    return dict(sorted(saida.items(), key=lambda kv: (ordem.get(kv[0], 99), kv[0])))
+
+
+# ---------- Análise de coincidência condição × modo ----------
+def analisar_coincidencia(mask_cond, mask_modo, dt, tolerancia_s=1.0):
+    """
+    Cruza a máscara da condição com a do modo de operação.
+    Retorna um dicionário com contagens, distâncias (s) até o modo mais próximo e
+    o deslocamento com sinal (positivo = o modo ocorre depois da condição).
+    """
+    from scipy.ndimage import distance_transform_edt
+
+    mask_cond = np.asarray(mask_cond, dtype=bool)
+    mask_modo = np.asarray(mask_modo, dtype=bool)
+    n = mask_cond.size
+    ambos = mask_cond & mask_modo
+    so_cond = mask_cond & ~mask_modo
+    so_modo = mask_modo & ~mask_cond
+    res = {"n": n, "n_cond": int(mask_cond.sum()), "n_modo": int(mask_modo.sum()),
+           "ambos": ambos, "so_cond": so_cond, "so_modo": so_modo,
+           "n_ambos": int(ambos.sum()), "n_so_cond": int(so_cond.sum()), "n_so_modo": int(so_modo.sum()),
+           "dist_s": None, "desloc_s": None, "dist_modo_s": None}
+    idx = np.arange(n)
+    if mask_modo.any():
+        dist, ind = distance_transform_edt(~mask_modo, return_indices=True)
+        res["dist_s"] = dist * dt
+        res["desloc_s"] = (ind[0] - idx) * dt
+    if mask_cond.any():
+        dist2, _ = distance_transform_edt(~mask_cond, return_indices=True)
+        res["dist_modo_s"] = dist2 * dt     # distância de cada amostra à condição mais próxima
+    return res
+
+
+def classificar_intervalos(mask_cond, analise, tempo, dt, tolerancia_s):
+    """Uma linha por intervalo contínuo da condição, com grau de coincidência e distância ao modo."""
+    ini, fim = segmentos(mask_cond)
+    linhas = []
+    for k, (i, f) in enumerate(zip(ini, fim), start=1):
+        n_seg = int(f - i)
+        n_in = int(analise["ambos"][i:f].sum())
+        dist_min = float(np.min(analise["dist_s"][i:f])) if analise["dist_s"] is not None else np.nan
+        if n_in == n_seg:
+            classe = "Coincide totalmente"
+        elif n_in > 0:
+            classe = "Coincide parcialmente"
+        elif np.isfinite(dist_min) and dist_min <= tolerancia_s:
+            classe = f"Fora, mas próximo (≤ {fmt_br(tolerancia_s, 1)} s)"
+        else:
+            classe = "Fora e distante"
+        linhas.append({"Intervalo": k, "Início (s)": float(tempo[i]), "Fim (s)": float(tempo[f - 1]),
+                       "Duração (s)": n_seg * dt, "Amostras": n_seg,
+                       "Coincidentes": n_in, "Fora do modo": n_seg - n_in,
+                       "Coincidência (%)": 100.0 * n_in / n_seg,
+                       "Distância mín. ao modo (s)": dist_min, "Classe": classe})
+    return pd.DataFrame(linhas)
+
+
+def _pontos_scatter(x, y, mascara, limite=MAX_PTS_SCATTER):
+    idx = np.flatnonzero(mascara & np.isfinite(x) & np.isfinite(y))
+    amostrado = False
+    if idx.size > limite:
+        idx = idx[np.linspace(0, idx.size - 1, limite).astype(int)]
+        amostrado = True
+    return to_pts(x[idx], y[idx]), amostrado
+
+
+def _editor_criterios(prefixo, sufixos, rotulos):
+    """Tabela editável de critérios (uma linha = um critério; a ordem define A, B, C…)."""
+    chave_df = f"mhev_cond_df_{prefixo}"
+    if chave_df not in st.session_state:
+        var0 = "Speed_com" if "Speed_com" in sufixos else sufixos[0]
+        st.session_state[chave_df] = pd.DataFrame([{
+            "Variável": rotulos[var0], "Operador": ">",
+            "Limite": 5.0 if var0 == "Speed_com" else 0.0, "Limite superior": np.nan}])
+    return st.data_editor(
+        st.session_state[chave_df], num_rows="dynamic", hide_index=True, use_container_width=True,
+        key=f"mhev_cond_editor_{prefixo}",
+        column_config={
+            "Variável": st.column_config.SelectboxColumn("Variável", options=list(rotulos.values()), required=True, width="large"),
+            "Operador": st.column_config.SelectboxColumn("Operador", options=list(OPERADORES_CURTOS), required=True, width="small"),
+            "Limite": st.column_config.NumberColumn("Limite (ou inferior)", format="%.3f", required=True),
+            "Limite superior": st.column_config.NumberColumn("Limite superior", format="%.3f",
+                                                             help="Preencha apenas para os operadores «entre» e «fora de»."),
+        })
+
+
 def pagina_condicoes_mhev(arquivo_1, arquivo_2):
     st.title("Condições personalizadas — MHEV")
-    st.caption("Crie até cinco critérios e combine-os com E (todos verdadeiros) ou OU (qualquer um verdadeiro). A máscara resultante pode ser usada na telemetria e nas estatísticas da comparação.")
+    st.caption("Monte critérios na tabela (A, B, C…), combine-os numa expressão lógica como (A|B)&C e, "
+               "se quiser, compare o resultado com um modo de operação.")
     ciclos = ciclos_carregados(arquivo_1, arquivo_2)
     if not ciclos:
         st.info("Envie pelo menos um arquivo MAT FTP ou Highway na barra lateral.")
@@ -2862,200 +3090,298 @@ def pagina_condicoes_mhev(arquivo_1, arquivo_2):
     if not sufixos:
         st.warning("Não foram encontradas séries temporais válidas neste arquivo.")
         return
-
     rotulos = {s: rotulo_var(s, True) for s in sufixos}
-    operadores = ["Maior que (>)", "Maior ou igual (≥)", "Menor que (<)",
-                  "Menor ou igual (≤)", "Entre", "Fora do intervalo"]
+    inverso = {r: s for s, r in rotulos.items()}
     chave_cond = f"mhev_condicao_ativa_{prefixo}"
     anterior = st.session_state.get(chave_cond, {})
-    criterios_antigos = anterior.get("criterios") or ([anterior] if anterior.get("variavel") else [])
-    qtd_padrao = max(1, min(len(criterios_antigos) or 1, 5))
-    qtd = int(st.number_input("Quantidade de critérios", min_value=1, max_value=5,
-                              value=qtd_padrao, step=1, key=f"mhev_cond_qtd_{prefixo}"))
-    logica = "E"
-    if qtd > 1:
-        escolha_logica = st.radio("Combinação dos critérios:", ["E — todos devem ser atendidos", "OU — basta um ser atendido"],
-                                  horizontal=True, key=f"mhev_cond_logica_{prefixo}")
-        logica = "OU" if escolha_logica.startswith("OU") else "E"
 
-    st.markdown("#### Definição dos critérios")
-    criterios, erros_config = [], []
-    for i in range(qtd):
-        ant = criterios_antigos[i] if i < len(criterios_antigos) else {}
-        st.markdown(f"**Critério {i + 1}**")
-        c1, c2, c3, c4 = st.columns([1.55, 1.15, 1, 1])
-        if i == 0:
-            padrao = "TensaoFreio_com" if "TensaoFreio_com" in sufixos else sufixos[0]
-        else:
-            padrao = "RPM_com" if "RPM_com" in sufixos else sufixos[min(i, len(sufixos) - 1)]
-        var_ant = ant.get("variavel", padrao)
-        with c1:
-            variavel = st.selectbox(f"Variável {i + 1}", sufixos,
-                                    index=sufixos.index(var_ant) if var_ant in sufixos else sufixos.index(padrao),
-                                    format_func=lambda x: rotulos[x], key=f"mhev_cond_var_{prefixo}_{i}")
-        op_ant = ant.get("operador", "Maior que (>)")
-        with c2:
-            operador = st.selectbox(f"Operador {i + 1}", operadores,
-                                    index=operadores.index(op_ant) if op_ant in operadores else 0,
-                                    key=f"mhev_cond_op_{prefixo}_{i}")
-        limite_novo = 15.0 if variavel == "TensaoFreio_com" else 1400.0 if variavel == "RPM_com" else 0.0
-        default_lim1 = float(ant.get("limite_1", limite_novo)) if ant.get("variavel") == variavel else float(limite_novo)
-        rotulo_lim1 = "Limite inferior" if operador in ("Entre", "Fora do intervalo") else "Limite"
-        with c3:
-            limite_1 = float(st.number_input(f"{rotulo_lim1} {i + 1}", value=default_lim1,
-                                              format="%.4f", key=f"mhev_cond_lim1_{prefixo}_{i}_{variavel}"))
-        limite_2 = None
-        if operador in ("Entre", "Fora do intervalo"):
-            default_lim2 = float(ant.get("limite_2", limite_1 + 1.0)) if ant.get("variavel") == variavel else limite_1 + 1.0
-            with c4:
-                limite_2 = float(st.number_input(f"Limite superior {i + 1}", value=default_lim2,
-                                                  format="%.4f", key=f"mhev_cond_lim2_{prefixo}_{i}_{variavel}"))
-            if limite_2 <= limite_1:
-                erros_config.append(f"Critério {i + 1}: o limite superior deve ser maior que o inferior.")
-        criterios.append({"variavel": variavel, "operador": operador,
-                          "limite_1": limite_1, "limite_2": limite_2})
+    # ---------------- 1. Critérios ----------------
+    st.markdown("#### 1. Critérios")
+    st.caption("Cada linha é um critério; a ordem define a letra (1ª linha = A, 2ª = B…). Use «+» no fim da tabela para adicionar. Máximo de 8.")
+    df_edit = _editor_criterios(prefixo, sufixos, rotulos)
 
-    c_cor, c_plot, c_eixo = st.columns([1, 1.5, 1])
-    with c_cor:
-        cor_regiao = st.color_picker("Cor da região destacada", anterior.get("cor", "#e53935"),
-                                     key=f"mhev_cond_cor_{prefixo}")
-    with c_plot:
-        padrao_plot = "Speed_com" if "Speed_com" in sufixos else sufixos[0]
-        anterior_plot = st.session_state.get(f"mhev_cond_plot_{prefixo}", padrao_plot)
-        variavel_plot = st.selectbox("Sinal exibido no gráfico:", sufixos,
-                                     index=sufixos.index(anterior_plot) if anterior_plot in sufixos else sufixos.index(padrao_plot),
-                                     format_func=lambda x: rotulos[x], key=f"mhev_cond_plot_{prefixo}")
-    with c_eixo:
-        eixo_x = st.radio("Eixo horizontal:", ["Tempo (s)", "Distância (km)"], horizontal=True,
-                          key=f"mhev_cond_eixo_{prefixo}")
-
-    if erros_config:
-        for msg in erros_config:
+    criterios, erros = [], []
+    for k, (_, linha) in enumerate(df_edit.iterrows()):
+        if k >= len(LETRAS_CRITERIOS):
+            erros.append(f"Só são aceitos {len(LETRAS_CRITERIOS)} critérios; remova as linhas excedentes.")
+            break
+        letra = LETRAS_CRITERIOS[k]
+        var = inverso.get(linha.get("Variável"))
+        op = OPERADORES_CURTOS.get(linha.get("Operador"))
+        lim1, lim2 = linha.get("Limite"), linha.get("Limite superior")
+        if var is None or op is None or pd.isna(lim1):
+            erros.append(f"Critério {letra}: preencha variável, operador e limite.")
+            continue
+        lim1 = float(lim1)
+        lim2 = None
+        if op in ("Entre", "Fora do intervalo"):
+            if pd.isna(lim2) or float(lim2) <= lim1:
+                erros.append(f"Critério {letra}: informe um limite superior maior que o inferior.")
+                continue
+            lim2 = float(lim2)
+        criterios.append({"id": letra, "variavel": var, "operador": op, "limite_1": lim1, "limite_2": lim2})
+    if erros or not criterios:
+        for msg in erros:
             st.warning(msg)
+        if not criterios and not erros:
+            st.info("Adicione pelo menos um critério à tabela.")
         return
+    st.markdown("  \n".join(f"**{c['id']}** = {rotulo_criterio_mhev(c, rotulos)}" for c in criterios))
 
-    textos = [rotulo_criterio_mhev(c, rotulos) for c in criterios]
-    condicao_txt = (f" {logica} ").join(textos)
-    condicao = {"criterios": criterios, "logica": logica, "cor": cor_regiao, "rotulo": condicao_txt}
-    valores_plot = get_serie(dados, f"{prefixo}{variavel_plot}")
+    # ---------------- 2. Expressão ----------------
+    st.markdown("#### 2. Expressão lógica")
+    letras = [c["id"] for c in criterios]
+    expressao = st.text_input(
+        "Expressão", value=anterior.get("expressao", " & ".join(letras[:1])),
+        key=f"mhev_cond_expr_{prefixo}", placeholder="(A|B)&C",
+        help="& = E · | = OU · ~ = NÃO · parênteses para agrupar. Também vale AND, OR/OU, NOT/NAO. Ex.: (A|B)&C   ou   A & ~B")
+    try:
+        avaliar_expressao_logica(expressao, {l: np.zeros(1, dtype=bool) for l in letras})
+    except ValueError as err:
+        st.error(f"Expressão inválida: {err}")
+        return
+    nao_usados = [l for l in letras if l not in letras_da_expressao(expressao)]
+    if nao_usados:
+        st.caption("Critérios definidos mas não usados na expressão: " + ", ".join(nao_usados))
+
+    # ---------------- 3. Comparação com modo ----------------
+    st.markdown("#### 3. Comparar com modo de operação")
+    modos = modos_comparacao_mhev(dados, prefixo)
+    c_modo, c_tol, c_fora = st.columns([1.3, 1, 1])
+    with c_modo:
+        modo_nome = st.selectbox("Modo de comparação", ["Sem comparação"] + list(modos), key=f"mhev_cond_modo_{prefixo}",
+                                 help="Usa o canal condicao_* do arquivo (ex.: fcondicao_boo para Boost).")
+    comparar = modo_nome != "Sem comparação"
+    with c_tol:
+        tol_s = st.number_input("Tolerância de proximidade (s)", min_value=0.1, max_value=60.0, value=1.0, step=0.5,
+                                disabled=not comparar, key=f"mhev_cond_tol_{prefixo}",
+                                help="Intervalos fora do modo, mas a até esta distância dele, são classificados como «próximos».")
+    with c_fora:
+        mostrar_fora = st.checkbox("Mostrar pontos fora do modo", value=True, disabled=not comparar,
+                                   key=f"mhev_cond_fora_{prefixo}")
+    if "Passive Boost" not in modos:
+        st.caption("Passive Boost não foi encontrado neste arquivo (busco canais condicao_* com «pas» ou «pboo» no nome). "
+                   "Canais de modo disponíveis: " + (", ".join(f"`{m['canal']}`" for m in modos.values()) or "nenhum") + ".")
+
+    with st.expander("Opções do gráfico"):
+        o1, o2, o3 = st.columns(3)
+        cor_regiao = o1.color_picker("Cor dos pontos coincidentes", anterior.get("cor", "#e53935"), key=f"mhev_cond_cor_{prefixo}")
+        eixo_x = o2.radio("Eixo horizontal", ["Tempo (s)", "Distância (km)"], horizontal=True, key=f"mhev_cond_eixo_{prefixo}")
+        extra_opcoes = ["Nenhum"] + [s for s in sufixos if s != "Speed_com"]
+        sinal_extra = o3.selectbox("Sinal adicional (eixo direito)", extra_opcoes,
+                                   format_func=lambda s: s if s == "Nenhum" else rotulos[s], key=f"mhev_cond_extra_{prefixo}")
+
+    # ---------------- Cálculo ----------------
     velocidade = get_serie(dados, f"{prefixo}Speed_com")
+    if velocidade is None:
+        st.warning("O canal de velocidade não está disponível neste arquivo; não é possível montar o gráfico.")
+        return
     arrays_criterio = [get_serie(dados, f"{prefixo}{c['variavel']}") for c in criterios]
-    if valores_plot is None or any(v is None for v in arrays_criterio):
-        st.error("Não foi possível carregar uma ou mais séries selecionadas.")
-        return
-    if eixo_x == "Distância (km)" and velocidade is None:
-        st.warning("A distância não pode ser calculada porque o canal de velocidade não está disponível.")
-        return
-    n = min([len(valores_plot)] + [len(v) for v in arrays_criterio] + ([len(velocidade)] if velocidade is not None else []))
+    extra = get_serie(dados, f"{prefixo}{sinal_extra}") if sinal_extra != "Nenhum" else None
+    tamanhos = [len(velocidade)] + [len(a) for a in arrays_criterio]
+    if comparar:
+        tamanhos.append(len(modos[modo_nome]["serie"]))
+    n = min(tamanhos)
     if n < 2:
         st.warning("As séries selecionadas não possuem amostras suficientes.")
         return
 
-    valores_plot = np.asarray(valores_plot[:n], dtype=float)
-    tempo = np.arange(n, dtype=float) * DT_AMOSTRAGEM
-    x = tempo if eixo_x == "Tempo (s)" else _distancia_km(velocidade[:n])
+    rotulo_expr = re.sub(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])",
+                         lambda m: f"[{rotulo_criterio_mhev(next(c for c in criterios if c['id'] == m.group(0).upper()), rotulos)}]"
+                         if m.group(0).upper() in letras else m.group(0), expressao)
+    condicao = {"criterios": criterios, "expressao": expressao.strip(), "logica": "E",
+                "cor": cor_regiao, "rotulo": rotulo_expr}
     mascara_base, n_mascara = avaliar_condicoes_mhev(dados, prefixo, condicao, n_ref=n)
     if mascara_base is None or n_mascara < 2:
-        st.warning("Não foi possível avaliar todos os critérios. Verifique os canais e o alinhamento das amostras.")
+        st.warning("Não foi possível avaliar a condição. Verifique os canais e o alinhamento das amostras.")
         return
-    mascara = np.zeros(n, dtype=bool)
-    mascara[:n_mascara] = mascara_base
-    validos_x = np.isfinite(x)
-    mascara &= validos_x
-    if validos_x.sum() < 2 or np.ptp(x[validos_x]) <= 0:
+    vel = np.asarray(velocidade[:n], dtype=float)
+    tempo = np.arange(n, dtype=float) * DT_AMOSTRAGEM
+    x = tempo if eixo_x == "Tempo (s)" else _distancia_km(vel)
+    valido = np.isfinite(x)
+    if valido.sum() < 2 or np.ptp(x[valido]) <= 0:
         st.warning("O eixo selecionado não apresenta variação suficiente.")
         return
+    mask_cond = np.zeros(n, dtype=bool)
+    mask_cond[:n_mascara] = mascara_base[:n]
+    mask_cond &= valido
+    st.session_state[chave_cond] = condicao      # usada pelas páginas de telemetria e comparação
 
-    # Salva os critérios combinados para uso nos gráficos temporais e na comparação estatística.
-    st.session_state[chave_cond] = condicao
-    inicios, finais = segmentos(mascara)
-    dt = float(np.median(np.diff(tempo))) if n > 1 else DT_AMOSTRAGEM
-    dx_validos = np.diff(x)
-    dx_validos = dx_validos[np.isfinite(dx_validos) & (dx_validos > 0)]
-    dx = float(np.median(dx_validos)) if dx_validos.size else (dt if eixo_x == "Tempo (s)" else 0.001)
-    plot_validos = valores_plot[np.isfinite(valores_plot)]
-    if plot_validos.size == 0:
-        st.warning("A variável selecionada para visualização não possui valores válidos.")
-        return
-    y_min, y_max = float(np.min(plot_validos)), float(np.max(plot_validos))
-    margem = max((y_max - y_min) * 0.05, abs(y_min) * 0.01, abs(y_max) * 0.01, 0.1)
-    areas, registros = [], []
-    for i, f in zip(inicios, finais):
-        x_ini = float(x[i])
-        x_fim = float(x[f]) if f < n and np.isfinite(x[f]) else float(x[f - 1] + dx)
-        areas.append([{"xAxis": x_ini, "yAxis": y_min - margem}, {"xAxis": x_fim, "yAxis": y_max + margem}])
-        reg = {"Intervalo": len(registros) + 1, "Início (s)": float(tempo[i]),
-               "Fim (s)": float(tempo[f - 1]), "Duração (s)": float((f - i) * dt), "Amostras": int(f - i)}
-        for j, criterio in enumerate(criterios, start=1):
-            valores = get_serie(dados, f"{prefixo}{criterio['variavel']}")[i:f]
-            valores = valores[np.isfinite(valores)]
-            nome_crit = rotulos[criterio["variavel"]]
-            reg[f"Critério {j} — {nome_crit} mín."] = float(np.min(valores)) if valores.size else np.nan
-            reg[f"Critério {j} — {nome_crit} média"] = float(np.mean(valores)) if valores.size else np.nan
-            reg[f"Critério {j} — {nome_crit} máx."] = float(np.max(valores)) if valores.size else np.nan
-        trecho_plot = valores_plot[i:f]
-        trecho_plot = trecho_plot[np.isfinite(trecho_plot)]
-        reg[f"{rotulos[variavel_plot]} — média"] = float(np.mean(trecho_plot)) if trecho_plot.size else np.nan
-        if eixo_x == "Distância (km)":
-            reg["Distância inicial (km)"] = x_ini
-            reg["Distância final (km)"] = x_fim
-        registros.append(reg)
+    mask_modo = None
+    if comparar:
+        serie_modo = np.asarray(modos[modo_nome]["serie"][:n], dtype=float)
+        mask_modo = np.isfinite(serie_modo) & (serie_modo > 0) & valido
 
-    cor_area = rgba_mhev(cor_regiao, 0.22)
-    linhas_limite = []
-    if variavel_plot in [c["variavel"] for c in criterios]:
-        for criterio in criterios:
-            if criterio["variavel"] != variavel_plot:
-                continue
-            if criterio["operador"] in ("Entre", "Fora do intervalo"):
-                linhas_limite.extend([
-                    {"yAxis": float(criterio["limite_1"]), "name": f"Limite inferior: {fmt_br(criterio['limite_1'], 3)}"},
-                    {"yAxis": float(criterio["limite_2"]), "name": f"Limite superior: {fmt_br(criterio['limite_2'], 3)}"},
-                ])
-            else:
-                linhas_limite.append({"yAxis": float(criterio["limite_1"]), "name": f"Limite: {fmt_br(criterio['limite_1'], 3)}"})
-    mark_line = {"silent": True, "symbol": "none", "lineStyle": {"color": cor_regiao, "type": "dashed", "width": 1.5},
-                 "label": {"show": True, "formatter": "{b}"}, "data": linhas_limite} if linhas_limite else None
-    passo = passo_decimacao(n)
-    serie_plot = {"name": rotulos[variavel_plot], "type": "line", "showSymbol": False, "connectNulls": False,
-                  "lineStyle": {"color": COR_VEL, "width": 1.8}, "itemStyle": {"color": COR_VEL},
-                  "markArea": {"silent": True, "itemStyle": {"color": cor_area, "borderColor": cor_regiao, "borderWidth": 1},
-                               "data": areas},
-                  "data": to_pts(x[::passo], valores_plot[::passo])}
-    if mark_line:
-        serie_plot["markLine"] = mark_line
+    # ---------------- Gráfico ----------------
+    st.markdown(f"**Condição aplicada:** `{rotulo_expr}`")
+    cor_modo = modos[modo_nome]["cor"] if comparar else cor_regiao
+    passo = max(1, n // MAX_PTS_LINHA_COND)
+    xs, vs = x[::passo], vel[::passo]
+    series = [{"name": "Velocidade (km/h)", "type": "line", "showSymbol": False, "z": 3,
+               "lineStyle": {"color": COR_VEL, "width": 1.6}, "itemStyle": {"color": COR_VEL},
+               "data": to_pts(xs, vs)}]
+    legenda = ["Velocidade (km/h)"]
+    amostrado = False
+    if comparar:
+        nome_area = f"{modo_nome} ativo"
+        vel_modo = np.where(mask_modo, vel, np.nan)[::passo]
+        series.append({"name": nome_area, "type": "line", "showSymbol": False, "z": 1, "silent": True,
+                       "connectNulls": False, "lineStyle": {"width": 0}, "itemStyle": {"color": cor_modo},
+                       "areaStyle": {"color": rgba_mhev(cor_modo, 0.38)}, "data": to_pts(xs, vel_modo)})
+        legenda.append(nome_area)
+        pts, a1 = _pontos_scatter(x, vel, mask_cond & mask_modo)
+        amostrado |= a1
+        nome_ok = "Condição ∩ modo"
+        series.append({"name": nome_ok, "type": "scatter", "symbolSize": 5, "z": 5,
+                       "itemStyle": {"color": cor_regiao}, "data": pts})
+        legenda.append(nome_ok)
+        if mostrar_fora:
+            pts_f, a2 = _pontos_scatter(x, vel, mask_cond & ~mask_modo)
+            amostrado |= a2
+            nome_fora = "Condição fora do modo"
+            series.append({"name": nome_fora, "type": "scatter", "symbol": "triangle", "symbolSize": 6, "z": 4,
+                           "itemStyle": {"color": COR_FORA_MODO}, "data": pts_f})
+            legenda.append(nome_fora)
+    else:
+        pts, amostrado = _pontos_scatter(x, vel, mask_cond)
+        series.append({"name": "Condição atendida", "type": "scatter", "symbolSize": 5, "z": 5,
+                       "itemStyle": {"color": cor_regiao}, "data": pts})
+        legenda.append("Condição atendida")
 
-    st.markdown(f"**Condição aplicada:** `{condicao_txt}`")
-    st.caption(f"Série exibida: {rotulos[variavel_plot]}. As regiões destacadas representam amostras que atendem à combinação de critérios ({logica}).")
-    st.subheader("Regiões que atendem à condição")
+    y_axis = [{"type": "value", "name": "Velocidade (km/h)", "scale": True,
+               "splitLine": {"show": True, "lineStyle": {"type": "dashed", "opacity": 0.35}}}]
+    if extra is not None:
+        nome_extra = rotulos[sinal_extra]
+        y_axis.append({"type": "value", "name": nome_extra, "scale": True, "splitLine": {"show": False}})
+        series.append({"name": nome_extra, "type": "line", "yAxisIndex": 1, "showSymbol": False, "z": 2,
+                       "lineStyle": {"color": COR_VAR, "width": 1, "opacity": 0.8}, "itemStyle": {"color": COR_VAR},
+                       "data": to_pts(x[::passo], np.asarray(extra[:n], dtype=float)[::passo])})
+        legenda.append(nome_extra)
+    titulo = f"Velocidade × {modo_nome}" if comparar else "Velocidade e regiões da condição"
     grafico({
-        "title": {"text": condicao_txt, "left": "center", "top": "2%", "textStyle": {"fontSize": 15}},
+        "title": {"text": titulo, "subtext": rotulo_expr, "left": "center", "top": "1%",
+                  "textStyle": {"fontSize": 15}, "subtextStyle": {"fontSize": 11}},
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "cross"}},
-        "legend": {"top": "10%", "data": [rotulos[variavel_plot]]},
-        "grid": {"left": "9%", "right": "5%", "bottom": "16%", "top": "21%", "containLabel": True},
+        "legend": {"top": "12%", "data": legenda},
+        "grid": {"left": "9%", "right": "9%" if extra is not None else "5%", "bottom": "16%", "top": "23%", "containLabel": True},
         "xAxis": {"type": "value", "name": eixo_x, "nameLocation": "middle", "nameGap": 28,
                   "min": float(np.nanmin(x)), "max": float(np.nanmax(x))},
-        "yAxis": {"type": "value", "name": rotulos[variavel_plot], "min": y_min - margem, "max": y_max + margem,
-                  "scale": True, "splitLine": {"show": True, "lineStyle": {"type": "dashed", "opacity": 0.35}}},
+        "yAxis": y_axis,
         "dataZoom": [{"type": "inside", "xAxisIndex": 0}, {"type": "slider", "xAxisIndex": 0, "bottom": "1%", "height": 14}],
-        "series": [serie_plot],
-    }, "520px", f"mhev_cond_temporal_{prefixo}")
+        "series": series,
+    }, "560px", f"mhev_cond_temporal_{prefixo}")
+    if amostrado:
+        st.caption(f"Os pontos dos scatters foram reamostrados para no máximo {fmt_br(MAX_PTS_SCATTER, 0)} por série "
+                   "(as estatísticas abaixo usam todas as amostras).")
 
-    total_amostras = int(mascara.sum())
-    duracao_total = float(total_amostras * dt)
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Intervalos encontrados", fmt_br(len(registros), 0))
-    c2.metric("Tempo total na condição", f"{fmt_br(duracao_total)} s")
-    c3.metric("Amostras na condição", f"{100 * total_amostras / max(int(validos_x.sum()), 1):.1f}%")
-    if registros:
-        df_intervalos = pd.DataFrame(registros)
-        st.subheader(f"Resumo dos intervalos — {len(df_intervalos)} ocorrência(s)")
-        st.dataframe(df_intervalos.style.format({c: "{:.2f}" for c in df_intervalos.select_dtypes(include="number").columns}),
+    # ---------------- Estatísticas ----------------
+    dt = DT_AMOSTRAGEM
+    n_valid = int(valido.sum())
+    n_cond = int(mask_cond.sum())
+
+    def pct(a, b):
+        return 100.0 * a / b if b else float("nan")
+
+    if not comparar:
+        ini, fim = segmentos(mask_cond)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Intervalos encontrados", fmt_br(len(ini), 0))
+        c2.metric("Tempo total na condição", f"{fmt_br(n_cond * dt)} s")
+        c3.metric("Amostras na condição", f"{fmt_br(n_cond, 0)} ({fmt_br(pct(n_cond, n_valid), 1)}%)")
+        df_int = pd.DataFrame([{"Intervalo": k, "Início (s)": float(tempo[i]), "Fim (s)": float(tempo[f - 1]),
+                                "Duração (s)": (f - i) * dt, "Amostras": int(f - i),
+                                "Velocidade média (km/h)": float(np.nanmean(vel[i:f]))}
+                               for k, (i, f) in enumerate(zip(ini, fim), start=1)])
+        if df_int.empty:
+            st.info("Nenhum intervalo atende à expressão configurada.")
+            return
+        st.subheader(f"Resumo dos intervalos — {len(df_int)} ocorrência(s)")
+        st.dataframe(df_int.style.format({c: "{:.2f}" for c in df_int.select_dtypes(include="number").columns}),
                      use_container_width=True, hide_index=True)
-        st.download_button("Baixar intervalos (CSV)", csv_bytes(df_intervalos),
-                           f"intervalos_mhev_{prefixo}_condicoes.csv", "text/csv", key=f"mhev_cond_download_{prefixo}")
+        st.download_button("Baixar intervalos (CSV)", csv_bytes(df_int), f"intervalos_mhev_{prefixo}_condicoes.csv",
+                           "text/csv", key=f"mhev_cond_download_{prefixo}")
+        return
+
+    an = analisar_coincidencia(mask_cond, mask_modo, dt, tol_s)
+    n_modo = an["n_modo"]
+    st.subheader(f"Coincidência entre a condição e {modo_nome}")
+    if n_cond == 0:
+        st.info("Nenhuma amostra atende à expressão; não há o que comparar com o modo.")
+        return
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Amostras analisadas", fmt_br(n_valid, 0))
+    k2.metric("Na condição", f"{fmt_br(n_cond, 0)} ({fmt_br(pct(n_cond, n_valid), 1)}%)")
+    k3.metric(f"Em {modo_nome}", f"{fmt_br(n_modo, 0)} ({fmt_br(pct(n_modo, n_valid), 1)}%)")
+    k4.metric("Coincidentes", f"{fmt_br(an['n_ambos'], 0)} ({fmt_br(pct(an['n_ambos'], n_cond), 1)}% da condição)")
+    k5, k6, k7, k8 = st.columns(4)
+    k5.metric("Condição fora do modo", f"{fmt_br(an['n_so_cond'], 0)} ({fmt_br(pct(an['n_so_cond'], n_cond), 1)}% da condição)")
+    k6.metric("Modo sem a condição", f"{fmt_br(an['n_so_modo'], 0)} ({fmt_br(pct(an['n_so_modo'], n_modo), 1)}% do modo)")
+    k7.metric("Cobertura do modo", f"{fmt_br(pct(an['n_ambos'], n_modo), 1)}%",
+              help="Parcela das amostras do modo que também atendem à condição.")
+    uniao = an["n_cond"] + n_modo - an["n_ambos"]
+    k8.metric("Sobreposição (IoU)", f"{fmt_br(pct(an['n_ambos'], uniao), 1)}%",
+              help="Coincidentes ÷ (condição ∪ modo). 100% = as duas máscaras são idênticas.")
+    nem_um_nem_outro = n_valid - uniao
+    st.caption(f"Amostras que não estão na condição nem no modo: {fmt_br(nem_um_nem_outro, 0)} "
+               f"({fmt_br(pct(nem_um_nem_outro, n_valid), 1)}% do total). "
+               f"Tempo coincidente: {fmt_br(an['n_ambos'] * dt)} s.")
+
+    df_int = classificar_intervalos(mask_cond, an, tempo, dt, tol_s)
+    st.markdown("##### Proximidade das amostras fora do modo")
+    if an["n_so_cond"] == 0:
+        st.success("Todas as amostras da condição estão dentro do modo.")
+    elif an["dist_s"] is None:
+        st.info("O modo selecionado não tem nenhuma amostra ativa neste ensaio; não há distância a calcular.")
     else:
-        st.info("Nenhum intervalo atende à combinação configurada.")
+        d_fora = an["dist_s"][an["so_cond"]]
+        desl = an["desloc_s"][an["so_cond"]]
+        p1, p2, p3, p4 = st.columns(4)
+        p1.metric("Distância mediana ao modo", f"{fmt_br(np.median(d_fora), 2)} s")
+        p2.metric("Percentil 90", f"{fmt_br(np.percentile(d_fora, 90), 2)} s")
+        p3.metric(f"Fora, a ≤ {fmt_br(tol_s, 1)} s do modo", f"{fmt_br(pct(int((d_fora <= tol_s).sum()), d_fora.size), 1)}%")
+        antes = int((desl > 0).sum())
+        p4.metric("Condição antes do modo", f"{fmt_br(pct(antes, desl.size), 1)}%",
+                  help="Entre as amostras fora do modo, a parcela cujo trecho de modo mais próximo vem depois (a condição antecipa o modo). "
+                       f"O restante ({fmt_br(pct(desl.size - antes, desl.size), 1)}%) ocorre depois do modo.")
+        bordas = [0.0, 0.5, 1.0, 2.0, 5.0, 10.0, np.inf]
+        nomes = ["≤ 0,5 s", "0,5–1 s", "1–2 s", "2–5 s", "5–10 s", "> 10 s"]
+        contagem = np.histogram(np.clip(d_fora, 0, 1e9), bins=bordas)[0]
+        grafico({
+            "title": {"text": "Distância das amostras fora do modo até o modo mais próximo", "left": "center",
+                      "textStyle": {"fontSize": 14}},
+            "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}},
+            "grid": {"left": "8%", "right": "4%", "bottom": "14%", "top": "18%", "containLabel": True},
+            "xAxis": {"type": "category", "data": nomes},
+            "yAxis": {"type": "value", "name": "Amostras"},
+            "series": [{"type": "bar", "data": [int(c) for c in contagem], "itemStyle": {"color": cor_modo},
+                        "label": {"show": True, "position": "top"}}],
+        }, "300px", f"mhev_cond_dist_{prefixo}")
+
+    if not df_int.empty:
+        resumo_classes = (df_int.groupby("Classe").agg(Intervalos=("Intervalo", "count"), Amostras=("Amostras", "sum"))
+                          .reset_index())
+        resumo_classes["% dos intervalos"] = 100.0 * resumo_classes["Intervalos"] / len(df_int)
+        st.markdown("##### Intervalos da condição por grau de coincidência")
+        st.dataframe(resumo_classes.style.format({"% dos intervalos": "{:.1f}"}), use_container_width=True, hide_index=True)
+        st.markdown(f"##### Detalhe dos intervalos — {len(df_int)} ocorrência(s)")
+        fmt = {c: "{:.2f}" for c in df_int.select_dtypes(include="float").columns}
+        st.dataframe(df_int.style.format(fmt), use_container_width=True, hide_index=True)
+        st.download_button("Baixar intervalos (CSV)", csv_bytes(df_int),
+                           f"intervalos_mhev_{prefixo}_vs_{modo_nome.lower().replace(' ', '_')}.csv",
+                           "text/csv", key=f"mhev_cond_download_{prefixo}")
+
+    df_resumo = pd.DataFrame([
+        {"Métrica": "Amostras analisadas", "Amostras": n_valid, "Percentual (%)": 100.0, "Base": "total"},
+        {"Métrica": "Na condição", "Amostras": n_cond, "Percentual (%)": pct(n_cond, n_valid), "Base": "total"},
+        {"Métrica": f"Em {modo_nome}", "Amostras": n_modo, "Percentual (%)": pct(n_modo, n_valid), "Base": "total"},
+        {"Métrica": "Coincidentes", "Amostras": an["n_ambos"], "Percentual (%)": pct(an["n_ambos"], n_cond), "Base": "condição"},
+        {"Métrica": "Condição fora do modo", "Amostras": an["n_so_cond"], "Percentual (%)": pct(an["n_so_cond"], n_cond), "Base": "condição"},
+        {"Métrica": "Modo sem a condição", "Amostras": an["n_so_modo"], "Percentual (%)": pct(an["n_so_modo"], n_modo), "Base": "modo"},
+        {"Métrica": "Nem condição nem modo", "Amostras": nem_um_nem_outro, "Percentual (%)": pct(nem_um_nem_outro, n_valid), "Base": "total"},
+    ])
+    st.download_button("Baixar estatísticas de coincidência (CSV)", csv_bytes(df_resumo),
+                       f"coincidencia_mhev_{prefixo}.csv", "text/csv", key=f"mhev_cond_download_stats_{prefixo}")
+
 
 def pagina_mhev(arquivo_1, arquivo_2, pagina):
     if pagina == "📈 Telemetria":
