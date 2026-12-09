@@ -2317,7 +2317,7 @@ def exibir_comparacao_temporal(arquivos, prefixo, chave):
         st.caption(f"Condição personalizada disponível: {cond_salva.get('rotulo', 'Condição personalizada')}")
         mostrar_condicao = st.checkbox(
             "Sobrepor condição personalizada nos gráficos de comparação",
-            value=True, key=f"tmp_{chave}_mostrar_condicao_personalizada"
+            value=False, key=f"tmp_{chave}_mostrar_condicao_personalizada"
         )
 
     criterios_salvos = (cond_salva.get("criterios") or ([cond_salva] if cond_salva.get("variavel") else [])) if cond_salva else []
