@@ -3113,7 +3113,8 @@ def pagina_condicoes_mhev(arquivo_1, arquivo_2):
             erros.append(f"Critério {letra}: preencha variável, operador e limite.")
             continue
         lim1 = float(lim1)
-        lim2 = None
+        if op not in ("Entre", "Fora do intervalo"):
+            lim2 = None
         if op in ("Entre", "Fora do intervalo"):
             if pd.isna(lim2):
                 erros.append(f"Critério {letra}: «{linha.get('Operador')}» precisa dos dois limites; preencha a coluna «Limite superior».")
