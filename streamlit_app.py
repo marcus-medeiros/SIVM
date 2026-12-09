@@ -2492,7 +2492,7 @@ IBS_PARAMETROS_EIXO = {
     "Temperatura (°C)": ("Temperatura", COR_NEUTRO),
     "Capacidade Recarga (Ah)": ("Capacidade Recarga", COR_REGEN),
     "Capacidade Descarga (Ah)": ("Capacidade Descarga", COR_BOOST),
-    "Calibração (ON|OFF)": ("Calibração EMEA", COR_BOOST),
+    "Calibração (ON|OFF)": ("Calibração EMEA", COR_ALTERNADOR),
 }
 
 IBS_UNIDADES = {
