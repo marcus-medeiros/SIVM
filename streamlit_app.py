@@ -3075,7 +3075,7 @@ def _editor_criterios(prefixo, sufixos, rotulos):
 
 
 def pagina_condicoes_mhev(arquivo_1, arquivo_2):
-    st.title("Condições personalizadas — MHEV")
+    st.title("Condições — MHEV")
     st.caption("Monte critérios na tabela (A, B, C…), combine-os numa expressão lógica como (A|B)&C e, "
                "se quiser, compare o resultado com um modo de operação.")
     ciclos = ciclos_carregados(arquivo_1, arquivo_2)
