@@ -96,9 +96,9 @@ KPIS_ESC = {
 }
 
 ESTILOS = [
+    "Sombreado nos gráficos",
     "Faixa de modos + sombreado",
     "Faixa de modos",
-    "Sombreado nos gráficos",
     "Linha colorida + faixa",
 ]
 
