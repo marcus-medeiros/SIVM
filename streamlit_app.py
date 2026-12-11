@@ -2501,7 +2501,7 @@ IBS_PARAMETROS_EIXO = {
     "Capacidade Descarga (Ah)": ("Capacidade Descarga", COR_BOOST),
     "Calibração (ON|OFF)": ("Calibração EMEA", COR_ALTERNADOR),
     "Reset IBS (dias)": ("Reset IBS", COR_ALTERNADOR),
-    "SOC Accuracy": ("SOC Accuracy", COR_ALTERNADOR),
+    "SOC Accuracy (ON|OFF)": ("SOC Accuracy", COR_ALTERNADOR),
     "Flag Temperatura (ON|OFF)": ("Flag Temperatura", COR_ALTERNADOR),
     "Flag Battery LineOpen (ON|OFF)": ("Flag Battery LineOpen", COR_ALTERNADOR),
     "Flag BatteryLow (ON|OFF)": ("Flag BatteryLow", COR_ALTERNADOR),
