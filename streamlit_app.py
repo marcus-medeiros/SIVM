@@ -2485,6 +2485,11 @@ IBS_SERIES = {
     "Capacidade Recarga": "Capacidade_Recarga_{bateria}_com",
     "Capacidade Descarga": "Capacidade_Descarga_{bateria}_com",
     "Calibração EMEA": "Calibracion_{bateria}_com",
+    "Reset IBS": "Time_Since_Reset_Days_{bateria}_com",
+    "SOC Accuracy": "SOC_Accuracy_{bateria}_com",
+    "Flag Temperatura": "Flag_Temperatura_{bateria}_com",
+    "Flag Battery LineOpen": "Flag_Bat_LineOpen_{bateria}_com",
+    "Flag BatteryLow": "Flag_Bat_Low_{bateria}_com",
 }
 
 IBS_PARAMETROS_EIXO = {
@@ -2495,6 +2500,11 @@ IBS_PARAMETROS_EIXO = {
     "Capacidade Recarga (Ah)": ("Capacidade Recarga", COR_REGEN),
     "Capacidade Descarga (Ah)": ("Capacidade Descarga", COR_BOOST),
     "Calibração (ON|OFF)": ("Calibração EMEA", COR_ALTERNADOR),
+    "Reset IBS (dias)": ("Reset IBS", COR_ALTERNADOR),
+    "SOC Accuracy": ("SOC Accuracy", COR_ALTERNADOR),
+    "Flag Temperatura (ON|OFF)": ("Flag Temperatura", COR_ALTERNADOR),
+    "Flag Battery LineOpen (ON|OFF)": ("Flag Battery LineOpen", COR_ALTERNADOR),
+    "Flag BatteryLow (ON|OFF)": ("Flag BatteryLow", COR_ALTERNADOR),
 }
 
 IBS_UNIDADES = {
